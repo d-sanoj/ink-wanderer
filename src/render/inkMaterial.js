@@ -62,9 +62,13 @@ export function patchInk(m, { ripples = false, space = 'world', hatchScale = 1 }
     shader.vertexShader = 'varying vec3 vInkPos;\nvarying vec3 vInkNrm;\nvarying vec3 vInkWorld;\n' + shader.vertexShader.replace(
       '#include <project_vertex>',
       `#include <project_vertex>
-      vInkWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      vec4 inkP = vec4(transformed, 1.0); vec3 inkN = objectNormal;
+      #ifdef USE_INSTANCING
+        inkP = instanceMatrix * inkP; inkN = mat3(instanceMatrix) * inkN;
+      #endif
+      vInkWorld = (modelMatrix * inkP).xyz;
       ${objectSpace ? 'vInkPos = transformed; vInkNrm = objectNormal;'
-                    : 'vInkPos = vInkWorld; vInkNrm = normalize(mat3(modelMatrix) * objectNormal);'}`);
+                    : 'vInkPos = vInkWorld; vInkNrm = normalize(mat3(modelMatrix) * inkN);'}`);
     shader.fragmentShader = /* glsl */`
       uniform float uSunIntensity, uHatchOn, uHatchScale;
       uniform vec3 uInkColor;

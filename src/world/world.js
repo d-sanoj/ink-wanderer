@@ -48,6 +48,7 @@ export class World {
 
   add(mesh, collider = 'hull') {
     mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.userData.static = true;
     this.scene.add(mesh);
     if (!collider) return mesh;
     if (collider === 'hull') this.physics.addHullFromMesh(mesh);
@@ -58,7 +59,7 @@ export class World {
   box(x, y, z, sx, sy, sz, color, rotY = 0, rotZ = 0, rotX = 0) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), inkMaterial({ color }));
     m.position.set(x, y, z); m.rotation.set(rotX, rotY, rotZ);
-    m.castShadow = m.receiveShadow = true;
+    m.castShadow = m.receiveShadow = true; m.userData.static = true;
     this.scene.add(m);
     m.updateWorldMatrix(true, false);
     this.physics.addBox(m.position, { x: sx / 2, y: sy / 2, z: sz / 2 }, m.quaternion);

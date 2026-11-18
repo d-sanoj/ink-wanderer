@@ -7,6 +7,7 @@ import { World } from './world/world.js';
 import { buildSetpieces, updateSetpieces, SPOTS } from './world/setpieces.js';
 import { heightAt } from './world/terrain.js';
 import { Dust } from './world/dust.js';
+import { Decor, mergeStatics } from './world/decor.js';
 import { Player } from './player/Player.js';
 import { Companion } from './player/Companion.js';
 import { CharacterController } from './player/CharacterController.js';
@@ -49,6 +50,9 @@ async function boot() {
 
   const world = new World(scene, physics);
   const setpieces = buildSetpieces(world);
+  const decor = new Decor(world);
+  const mergeInfo = mergeStatics(scene);
+  console.info(`static meshes merged: ${mergeInfo.before} -> ${mergeInfo.after} draw calls`);
   const env = new Environment({ sun, hemi, ink, lamp: (v) => { setpieces.lantern.level = v; } });
   sunDir.copy(env.sunDir);
   const player = new Player(scene);
@@ -147,7 +151,7 @@ async function boot() {
     const [y, p, d] = params.get('cam').split(',').map(Number);
     tpc.yaw = y; tpc.pitch = p; if (d) { tpc.wantDistance = d; tpc.curDistance = d; }
   }
-  window.__game = { env, scene, camera, controller, tpc, player, companion, physics, world, ink, input, hud, story, cutscenes, ui, audio, THREE, SPOTS, get mode() { return mode; } };
+  window.__game = { env, decor, mergeInfo, scene, camera, controller, tpc, player, companion, physics, world, ink, input, hud, story, cutscenes, ui, audio, THREE, SPOTS, get mode() { return mode; } };
 
   // ---- loop ----
   const timer = new THREE.Timer();
@@ -265,6 +269,7 @@ async function boot() {
 
     env.update(dt); sunDir.copy(env.sunDir);
     world.update(time);
+    decor.update(dt, time, feet, controller.facing, mode !== 'title' && controller.grounded && Math.abs(feet.y - heightAt(feet.x, feet.z)) < 0.25 && controller.horizontalSpeed > 0.5, camera);
     updateSetpieces(setpieces, dt, time, camera);
     hud.update(dt); ui.update(dt);
     audio.update(dt, time);

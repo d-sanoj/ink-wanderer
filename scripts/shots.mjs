@@ -25,6 +25,7 @@ const views = [
   { name: '04-tower', q: '?play&pos=63,15.2,-20&cam=1.9,-0.2,8' },
   { name: '05-town', q: '?play&pos=-6,4.8,-80&cam=0,-0.08,6' },
   { name: '06-mushrooms', q: '?play&pos=-30,3,8&cam=-2.2,-0.12,7' },
+  { name: '08-camp', q: '?play&pos=10,4,-66&cam=0.35,-0.15,7' },
   { name: '07-touch-ui', q: '?play&touch&cam=0.6,-0.2,7' },
   { name: '10-opening-sweep', q: '?scene=opening&at=5', wait: 1500 },
   { name: '11-opening-spire', q: '?scene=opening&at=12', wait: 1500 },
