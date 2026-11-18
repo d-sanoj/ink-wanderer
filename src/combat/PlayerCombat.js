@@ -12,7 +12,7 @@ export const MOVES = {
   heavy:  { dur: 0.86, hit: [0.38, 0.5], dmg: 26, reach: 2.8, arc: 150, lunge: 5, stamina: 22, next: null, cancel: 0.65, poise: 45, knock: 9, swing: [-0.2, 0.2], overhead: true, guardBreak: true, anim: 'attack_heavy' },
   charged:{ dur: 0.72, hit: [0.1, 0.3], dmg: 46, reach: 3.6, arc: 360, lunge: 6, stamina: 30, next: null, cancel: 0.6, poise: 80, knock: 12, swing: [-3.1, 3.1], spin: true, guardBreak: true, anim: 'attack_charged' },
 };
-const DODGE = { dur: 0.46, iframes: [0.03, 0.34], speed: 12, stamina: 18 };
+const DODGE = { dur: 0.46, iframes: [0, 0.34], speed: 12, stamina: 18 };
 const PARRY_WINDOW = 0.2;
 
 export class PlayerCombat {

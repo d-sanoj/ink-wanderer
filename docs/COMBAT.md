@@ -11,7 +11,7 @@ All tuning numbers live in code, not in this doc:
 | Light strike | LMB or **J** | X / Square | Three-hit chain (light1 → light2 → spinning light3), queued inputs, small lunge |
 | Heavy strike | RMB or **K** | Y / Triangle | Overhead, **breaks guards** (sentinels), big poise damage |
 | Charged slash | hold heavy ≥0.65 s, release | hold Y | Unlocked by beating the Glass Warden. 360° shockwave |
-| Dodge roll | **C** or Alt | B / Circle | i-frames from 0.03 s to 0.34 s of a 0.46 s roll, 18 stamina |
+| Dodge roll | **C** or Alt | B / Circle | i-frames from 0 to 0.34 s of a 0.46 s roll, 18 stamina |
 | Block / parry | hold **Q** | LB | Tapping block just before a hit (0.2 s window, scaled by difficulty) **parries**: no damage, attacker staggered, sand orbs bounce back |
 | Lock-on | **Tab** / MMB | R3 | Camera frames you and the target; tall targets pull the camera low and back |
 | Finisher QTE | E / LMB / Space | Y / X | Shown when the Leviathan falls |

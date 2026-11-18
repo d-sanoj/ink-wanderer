@@ -85,7 +85,7 @@ const prompt = await page.evaluate(() => document.getElementById('prompt').textC
 await page.keyboard.press('KeyE'); await page.waitForTimeout(700);
 const talkMode = await page.evaluate(() => ({ mode: window.__game.mode, dlg: document.getElementById('dialogue').className }));
 check('talk prompt + E starts NPC dialogue', /Talk to/.test(prompt) && talkMode.mode === 'cutscene', { prompt, talkMode });
-await page.keyboard.down('Space'); await page.waitForTimeout(1500); await page.keyboard.up('Space'); await page.waitForTimeout(200);
+await page.evaluate(() => window.__game.cutscenes.finish(true)); await page.waitForTimeout(300);
 await page.keyboard.press('KeyP'); await page.waitForTimeout(300);
 const pm = await page.evaluate(() => ({ mode: window.__game.mode, open: window.__game.menu.open }));
 await page.keyboard.press('KeyP'); await page.waitForTimeout(300);
@@ -108,12 +108,13 @@ const atk = await page.evaluate(async () => {
 await page.keyboard.press('KeyJ'); await page.waitForTimeout(700);
 const atk2 = await page.evaluate(() => Math.round(window.__game.combat.enemies[0]?.hp ?? 0));
 check('light attack damages an enemy', atk2 < atk.hp0, { ...atk, after: atk2 });
-await page.keyboard.press('KeyC'); await page.waitForTimeout(60);
+await page.evaluate(() => { const c = window.__game.combat; c.enemies.forEach((e) => { e.state = 'stun'; e.stun = 30; }); c.pc.state = 'free'; c.pc.invuln = 0; c.pc.stamina = 100; });
+await page.keyboard.press('KeyC'); await page.waitForTimeout(150);
 const dodge = await page.evaluate(() => { const c = window.__game.combat; return { r: c.pc.receive({ dmg: 1, from: c.controller.pos.clone().add(new window.__game.THREE.Vector3(0, 0, -1)) }), state: c.pc.state }; });
 check('dodge roll has i-frames', dodge.r === 'dodged', dodge);
 await page.waitForTimeout(900);
 const parry = await page.evaluate(async () => {
-  const g = window.__game, c = g.combat; c.pc.state = 'free';
+  const g = window.__game, c = g.combat; c.pc.state = 'free'; c.pc.invuln = 0; c.pc.stamina = 100;
   const p = c.controller.pos, f = g.controller.facing;
   return new Promise((res) => {
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' }));
