@@ -43,7 +43,15 @@ export class InkRenderer {
     this.postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.postMat));
   }
 
+  /** Dynamic resolution: scale is multiplied into the device pixel ratio. */
+  setScale(scale) {
+    this.scale = scale;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.render.maxPixelRatio) * scale);
+    if (this._w) this.setSize(this._w, this._h);
+  }
+
   setSize(w, h) {
+    this._w = w; this._h = h;
     this.renderer.setSize(w, h, false);
     const pr = this.renderer.getPixelRatio();
     const W = Math.floor(w * pr), H = Math.floor(h * pr);
@@ -61,7 +69,10 @@ export class InkRenderer {
     scene.overrideMaterial = this.normalMaterial;
     r.setRenderTarget(this.rtNormal);
     r.setClearColor(0x8080ff, 1); r.clear();
+    const layers = camera.layers.mask;
+    camera.layers.set(0);             // FX layer (sprites with baked ink) skips the normal pass
     r.render(scene, camera);
+    camera.layers.mask = layers;
     r.setClearColor(0x000000, 1);
     scene.overrideMaterial = null; scene.background = bg; r.shadowMap.autoUpdate = sm;
 
@@ -111,7 +122,7 @@ vec3 viewDirWorld(vec2 uv) {
 }
 
 // Sky with flat colour bands, an inked sun and outlined comic clouds (in sRGB space).
-vec3 sky(vec3 dir, vec2 px) {
+vec3 sky(vec3 dir, bool clouds) {
   float h = clamp(dir.y, 0.0, 1.0);
   float band = floor(pow(h, 0.4) * 6.0) / 6.0;           // posterised gradient
   vec3 top = toSRGB(uSkyTop), hor = toSRGB(uSkyHorizon);
@@ -122,7 +133,7 @@ vec3 sky(vec3 dir, vec2 px) {
   float ring = 1.0 - smoothstep(0.0, 0.004, abs(sd - 0.079));
   col = mix(col, toSRGB(uInk), ring * 0.85);
   // big, simple comic clouds on a virtual plane
-  if (dir.y > 0.015) {
+  if (clouds && dir.y > 0.015) {
     vec2 cp = dir.xz / (dir.y + 0.15) * 1.3 + vec2(uTime * 0.01, 0.0);
     float c = vnoise(cp * 1.1) * 0.6 + vnoise(cp * 2.3 + 4.0) * 0.28 + vnoise(cp * 5.0) * 0.12;
     float t = 0.58;
@@ -155,7 +166,7 @@ void main() {
   float fog = 1.0 - exp(-pow(z * uFogDensity, 1.6));
 
   if (rawD >= 0.99999) {
-    col = sky(dir, frag);
+    col = sky(dir, true);
     fog = 1.0;
   } else {
     col = toSRGB(cs.rgb);
@@ -201,7 +212,8 @@ void main() {
       lap += 1.0 / viewZ(q) - ic;
       nEdge = max(nEdge, 1.0 - dot(nc, nrm(q)));
     }
-    float dEdge = smoothstep(0.02, 0.045, abs(lap) / ic);       // silhouette / creases
+    float dScale = 1.0 + zc / 45.0;
+    float dEdge = smoothstep(0.02 * dScale, 0.045 * dScale, abs(lap) / ic);       // silhouette / creases
     float nE = smoothstep(0.18, 0.4, nEdge);
     // object silhouettes against the sky
     float edge = max(dEdge, nE * (1.0 - smoothstep(60.0, 160.0, zc) * 0.6));
@@ -209,7 +221,7 @@ void main() {
     col = mix(col, toSRGB(uInk), edge * (1.0 - fog * 0.85));
 
     // ---- distance fog toward pale sky ----
-    vec3 fogc = mix(toSRGB(uFogColor), sky(normalize(vec3(dir.x, 0.0, dir.z) + vec3(0, 0.02, 0)), frag), 0.35);
+    vec3 fogc = mix(toSRGB(uFogColor), sky(normalize(vec3(dir.x, 0.0, dir.z) + vec3(0, 0.02, 0)), false), 0.35);
     col = mix(col, fogc, fog);
   }
 

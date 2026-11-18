@@ -5,6 +5,8 @@ import { InkRenderer } from './render/InkRenderer.js';
 import { inkUniforms } from './render/inkMaterial.js';
 import { World } from './world/world.js';
 import { buildSetpieces, updateSetpieces, SPOTS } from './world/setpieces.js';
+import { heightAt } from './world/terrain.js';
+import { Dust } from './world/dust.js';
 import { Player } from './player/Player.js';
 import { Companion } from './player/Companion.js';
 import { CharacterController } from './player/CharacterController.js';
@@ -30,6 +32,7 @@ async function boot() {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, 1, 0.1, 900);
+  camera.layers.enable(1); // FX layer
 
   // Lighting: warm low sun + sky/ground hemisphere fill. Toon ramp does the banding.
   const sunDir = new THREE.Vector3(-0.55, 0.62, -0.45).normalize();
@@ -97,7 +100,13 @@ async function boot() {
     hud.toast(FALL_LINES[Math.floor(Math.random() * FALL_LINES.length)], 3);
     audio.cue('thud');
   };
-  controller.events.onLand = (h) => { if (h > 2.5) audio.cue('land'); };
+  const dust = new Dust(scene);
+  controller.events.onLand = (h) => {
+    if (h > 2.5) audio.cue('land');
+    if (h > 1.2) dust.burst(controller.renderFeet(1, new THREE.Vector3()), Math.min(8, 3 + h));
+  };
+  controller.events.onJump = () => dust.burst(controller.renderFeet(1, new THREE.Vector3()), 3);
+  let dustTimer = 0;
 
   // ---- resize ----
   const resize = () => {
@@ -129,7 +138,7 @@ async function boot() {
   //   ?scene=opening&at=12  start a cutscene (optionally fast-forward to t=12s)
   if (params.has('play')) { mode = 'play'; hud.hideTitle(); story.flags.add('opening'); story.flags.add('opening:done'); }
   if (params.has('notriggers')) story.volumes.length = 0;
-  if (params.has('pos')) { const [x, y, z] = params.get('pos').split(',').map(Number); controller.teleport(new THREE.Vector3(x, y, z)); }
+  if (params.has('pos')) { const [x, y, z] = params.get('pos').split(',').map(Number); controller.teleport(new THREE.Vector3(x, Math.max(y, heightAt(x, z) + 1.2), z)); }
   if (params.has('cam')) {
     const [y, p, d] = params.get('cam').split(',').map(Number);
     tpc.yaw = y; tpc.pitch = p; if (d) { tpc.wantDistance = d; tpc.curDistance = d; }
@@ -142,6 +151,7 @@ async function boot() {
   const fwd = new THREE.Vector3(), right = new THREE.Vector3(), feet = new THREE.Vector3();
   const moveWorld = new THREE.Vector2();
   let acc = 0, time = 0;
+  const perf = { acc: 0, n: 0, scale: 1, enabled: !params.has('noscale') };
   const DT = CONFIG.physics.fixedDt;
   tpc.snap(controller.renderFeet(1, feet));
 
@@ -199,6 +209,15 @@ async function boot() {
     if (input.consumeToggle('KeyF')) hud.toggleFps();
     if (input.consumeToggle('KeyH')) hud.toggleHint();
     if (input.consumeToggle('KeyO')) ink.uniforms.uShowOutlines.value ^= 1;
+    if (input.consumeToggle('KeyR') && mode === 'play') { controller.teleport(controller.safePos); hud.flashFade(0.5); }
+
+    // dynamic resolution: keep ~60 fps on weaker laptops
+    perf.acc += dt; perf.n++;
+    if (perf.enabled && perf.acc > 2) {
+      const fps = perf.n / perf.acc; perf.acc = 0; perf.n = 0;
+      if (fps < 48 && perf.scale > 0.6) ink.setScale((perf.scale = Math.max(0.6, perf.scale - 0.15)));
+      else if (fps > 58 && perf.scale < 1) ink.setScale((perf.scale = Math.min(1, perf.scale + 0.1)));
+    }
 
     if (mode === 'play') {
       tpc.rotate(input.look.x, input.look.y);
@@ -231,6 +250,9 @@ async function boot() {
     }
     companion.update(dt, player.root, camera);
     if (mode === 'play') story.update(controller.pos);
+    dustTimer -= dt;
+    if (controller.grounded && controller.horizontalSpeed > 6 && dustTimer <= 0) { dust.burst(feet, 1); dustTimer = 0.22; }
+    dust.update(dt);
 
     // shadow camera follows the player, or the camera during title/cutscenes
     const focus = mode === 'play' ? feet : camera.position;

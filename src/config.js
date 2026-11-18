@@ -1,7 +1,7 @@
 // Central tuning values. Everything gameplay-related lives here so it can be
 // tweaked without hunting through systems.
 export const CONFIG = {
-  world: { size: 300, segments: 150, seed: 1337 },
+  world: { size: 300, segments: 220, seed: 1337 },
   physics: { fixedDt: 1 / 60, gravity: -26 },
   player: {
     radius: 0.35,

@@ -4,6 +4,9 @@ import { heightAt } from './terrain.js';
 import { PAL } from './world.js';
 
 // Story set-pieces: the crashed glider + smoke, the carved height wall, the spire lantern.
+/** Layer for effects that should not get depth/normal outlines (they carry their own ink). */
+export const FX_LAYER = 1;
+
 export const SPOTS = {
   wreck: new THREE.Vector3(-5.5, 0, 12),
   wake: new THREE.Vector3(-2.2, 0, 9.2),     // where Wren lies at the start
@@ -44,12 +47,14 @@ export function buildSetpieces(world) {
     p.position.set(w.x + 3 + i * 1.3, heightAt(w.x + 3 + i * 1.3, w.z + 2 + i * 0.6) + 0.05, w.z + 2 + i * 0.6);
     p.rotation.y = i * 1.7; p.castShadow = true; scene.add(p);
   }
-  // smoke column: ink puffs cycling upward
-  const puffMat = inkMaterial({ color: 0xeadbd8 });
+  // smoke column: hand-drawn puff sprites (FX layer: no outline pass, ink is in the texture)
+  const puffTex = new THREE.CanvasTexture(drawPuff()); puffTex.colorSpace = THREE.SRGBColorSpace;
   const puffs = [];
-  for (let i = 0; i < 9; i++) {
-    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 0), puffMat);
-    m.castShadow = false; scene.add(m); puffs.push({ m, t: i / 9 });
+  for (let i = 0; i < 14; i++) {
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false, alphaTest: 0.02 }));
+    m.layers.set(FX_LAYER); m.material.rotation = Math.random() * 6;
+    scene.add(m);
+    puffs.push({ m, t: i / 14, jx: Math.random() - 0.5, jz: Math.random() - 0.5, s: 0.7 + Math.random() * 0.6 });
   }
   out.smoke = { puffs, origin: new THREE.Vector3(w.x + 0.3, gy + 0.8, w.z + 0.6), on: true };
 
@@ -78,10 +83,11 @@ export function updateSetpieces(sp, dt, time, camera) {
     for (const p of sp.smoke.puffs) {
       p.t = (p.t + dt * 0.11) % 1;
       const k = p.t;
-      p.m.position.copy(sp.smoke.origin).add(new THREE.Vector3(k * 6 + Math.sin(time + k * 9) * 0.4, k * 14, -k * 3));
-      p.m.scale.setScalar(0.4 + k * 2.6);
-      p.m.rotation.set(k * 3, k * 5, 0);
-      p.m.visible = k < 0.96;
+      const spread = 0.4 + k * 2.2;
+      p.m.position.copy(sp.smoke.origin).add(new THREE.Vector3(
+        k * k * 9 + p.jx * spread + Math.sin(time * 0.7 + k * 9) * 0.3, k * 13, -k * k * 4 + p.jz * spread));
+      p.m.scale.setScalar((1.2 + k * 4.5) * p.s);
+      p.m.material.opacity = k < 0.1 ? k / 0.1 : k > 0.7 ? Math.max(0, (1 - k) / 0.3) : 1;
     }
   }
   const h = sp.lantern.halo; h.lookAt(camera.position);
@@ -132,5 +138,21 @@ function drawMural() {
   g.fillText('wait for me here', 470, 110);
   g.font = 'italic 30px Georgia'; g.fillStyle = '#b8323f';
   g.fillText('I waited. I. ', 760, 560);
+  return c;
+}
+
+function drawPuff() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const blobs = [[128, 140, 70], [80, 150, 46], [176, 150, 48], [104, 100, 48], [156, 104, 44]];
+  const path = (grow) => { g.beginPath(); for (const [x, y, r] of blobs) { g.moveTo(x + r + grow, y); g.arc(x, y, r + grow, 0, Math.PI * 2); } };
+  g.fillStyle = '#2a1820'; path(6); g.fill();                 // ink rim
+  g.fillStyle = '#d9c3c6'; path(0); g.fill();                 // shade
+  g.save(); path(0); g.clip();
+  g.fillStyle = '#f6ebe4';
+  for (const [x, y, r] of blobs) { g.beginPath(); g.arc(x - r * 0.25, y - r * 0.3, r * 0.82, 0, Math.PI * 2); g.fill(); }
+  g.strokeStyle = 'rgba(42,24,32,0.55)'; g.lineWidth = 3;     // a few hatch strokes in the shade
+  for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(60 + i * 18, 214); g.lineTo(84 + i * 18, 186); g.stroke(); }
+  g.restore();
   return c;
 }

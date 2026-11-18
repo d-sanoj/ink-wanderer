@@ -25,6 +25,7 @@ const views = [
   { name: '04-tower', q: '?play&pos=63,15.2,-20&cam=1.9,-0.2,8' },
   { name: '05-town', q: '?play&pos=-6,4.8,-80&cam=0,-0.08,6' },
   { name: '06-mushrooms', q: '?play&pos=-30,3,8&cam=-2.2,-0.12,7' },
+  { name: '07-touch-ui', q: '?play&touch&cam=0.6,-0.2,7' },
   { name: '10-opening-sweep', q: '?scene=opening&at=5', wait: 1500 },
   { name: '11-opening-spire', q: '?scene=opening&at=12', wait: 1500 },
   { name: '12-opening-wreck', q: '?scene=opening&at=19', wait: 1500 },
@@ -50,7 +51,7 @@ page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') 
 page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
 for (const v of views) {
   if (only && !only.includes(v.name)) continue;
-  await page.goto(base + v.q);
+  await page.goto(base + (v.q ? v.q + '&noscale' : '?noscale'));
   await page.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 60000 });
   await page.waitForTimeout(v.wait ?? 3500);
   await page.screenshot({ path: path.join(out, v.name + '.png') });
