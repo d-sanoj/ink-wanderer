@@ -11,7 +11,8 @@ import * as THREE from 'three';
  *   { dur, type:'dolly',  from, to, look | lookFrom+lookTo, ease }
  *   { dur, type:'spline', points:[...], look | lookPoints:[...], ease }
  *   { dur, type:'orbit',  center, radius, height, fromDeg, toDeg, lookOffset:[x,y,z], ease }
- *   optional on any shot: fov, shake (amplitude, decays over the shot)
+ *   optional on any shot: fov, shake (amplitude, decays over the shot),
+ *     dof: { focus: 'player'|'companion'|[x,y,z], aperture: px }  (depth of field), handheld: metres of drift
  *
  * Event types:
  *   say {speaker?, text, dur}        dialogue (speaker) or caption (no speaker)
@@ -24,6 +25,7 @@ import * as THREE from 'three';
  *   fly {to}  / follow {}             companion override / release
  *   lookAt {actor:'companion', at}    companion faces a point/actor (null to clear)
  *   cue {name}  mood {mood}           audio hooks
+ *   env {preset, dur}                 time of day / colour grade (noon | memory | dusk)
  *   objective {text}  call {fn}       gameplay hooks
  * Events with types place/pose/walk/fly/follow/objective/call/mood are "state" events and are
  * still applied (instantly) when the scene is skipped, so the world ends up consistent.
@@ -35,7 +37,9 @@ const EASE = {
   outCubic: (t) => 1 - Math.pow(1 - t, 3),
   inCubic: (t) => t * t * t,
 };
-const STATE_EVENTS = new Set(['place', 'pose', 'walk', 'fly', 'follow', 'objective', 'call', 'mood', 'face']);
+const STATE_EVENTS = new Set(['place', 'pose', 'walk', 'fly', 'follow', 'objective', 'call', 'mood', 'face', 'env']);
+// smooth pseudo-random drift for a handheld feel
+const drift = (t, s) => Math.sin(t * 0.9 + s) * 0.6 + Math.sin(t * 1.7 + s * 2.1) * 0.3 + Math.sin(t * 3.3 + s * 3.7) * 0.1;
 
 export class CutscenePlayer {
   /** @param {{camera, ui, actors, audio, input}} ctx */
@@ -113,6 +117,20 @@ export class CutscenePlayer {
       else if (s._lookFrom) look.lerpVectors(s._lookFrom, s._lookTo, e);
       else this.resolve(s.look, look);
     }
+    // handheld drift (per scene, overridable per shot)
+    const hh = s.handheld ?? a.scene.handheld ?? 0.05;
+    if (hh > 0) {
+      pos.x += drift(a.t, 1) * hh; pos.y += drift(a.t, 2) * hh * 0.6; pos.z += drift(a.t, 3) * hh;
+      look.x += drift(a.t, 4) * hh * 1.5; look.y += drift(a.t, 5) * hh;
+    }
+    // depth of field
+    const g = this.ctx.ink?.grade;
+    if (g) {
+      const dof = s.dof ?? a.scene.dof;
+      const want = dof ? dof.aperture ?? 6 : 0;
+      g.uAperture.value += (want - g.uAperture.value) * Math.min(1, dt * 4 || 1);
+      if (dof) g.uFocus.value = this.resolve(dof.focus ?? 'player', new THREE.Vector3()).distanceTo(pos);
+    }
     if (s.shake) {
       const k = s.shake * (1 - u);
       pos.x += (Math.random() - 0.5) * k; pos.y += (Math.random() - 0.5) * k; pos.z += (Math.random() - 0.5) * k;
@@ -133,6 +151,7 @@ export class CutscenePlayer {
       case 'card': ui.showCard(ev.title, ev.sub, ev.dur ?? 4); break;
       case 'cue': audio.cue(ev.name); break;
       case 'mood': audio.setMood(ev.mood); break;
+      case 'env': this.ctx.env?.set(ev.preset, skipping ? 0 : ev.dur ?? 3); break;
       case 'objective': ui.setObjective(ev.text); break;
       case 'call': ev.fn(this.ctx); break;
       case 'place': {
@@ -158,6 +177,7 @@ export class CutscenePlayer {
     ui.clear(); ui.letterbox(false);
     ui.fade(0, skipped ? 0.6 : 0.01);
     camera.fov = a.baseFov; camera.updateProjectionMatrix();
+    if (this.ctx.ink) this.ctx.ink.grade.uAperture.value = 0;
     audio.setMood('explore');
     a.onDone?.(skipped);
   }

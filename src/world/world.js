@@ -49,6 +49,7 @@ export class World {
   add(mesh, collider = 'hull') {
     mesh.castShadow = true; mesh.receiveShadow = true;
     this.scene.add(mesh);
+    if (!collider) return mesh;
     if (collider === 'hull') this.physics.addHullFromMesh(mesh);
     else if (collider === 'trimesh') this.physics.addTrimeshFromMesh(mesh);
     return mesh;
@@ -207,10 +208,19 @@ export class World {
     // central spire
     const sp = new THREE.Mesh(faceted(new THREE.CylinderGeometry(1.2, 2.4, 26, 8), 0.1), inkMaterial({ color: PAL.wall, flat: true }));
     sp.position.set(cx + 2, base + 13, cz - 4); this.add(sp);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 8), inkMaterial({ color: PAL.dome }));
-    bulb.position.set(cx + 2, base + 27.5, cz - 4); this.add(bulb);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.6, 4, 8), inkMaterial({ color: PAL.roof }));
-    tip.position.set(cx + 2, base + 35.8, cz - 4); this.add(tip);
+    // lamp room on top of the spire (the lamp itself is a story set-piece)
+    const top = base + 26, sx = cx + 2, sz = cz - 4;
+    const deck = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 1.6, 0.6, 10), inkMaterial({ color: PAL.stoneDark, flat: true }));
+    deck.position.set(sx, top + 0.3, sz); this.add(deck);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 2.6, 6), inkMaterial({ color: PAL.wall }));
+      post.position.set(sx + Math.cos(a) * 1.9, top + 1.9, sz + Math.sin(a) * 1.9); this.add(post, null);
+    }
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(2.3, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), inkMaterial({ color: PAL.dome }));
+    dome.position.set(sx, top + 3.2, sz); this.add(dome);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.45, 3.2, 8), inkMaterial({ color: PAL.roof }));
+    tip.position.set(sx, top + 6.9, sz); this.add(tip);
   }
 
   scatterRocks() {
@@ -227,8 +237,8 @@ export class World {
   }
 
   buildDynamicProps() {
-    const crateMat = inkMaterial({ color: PAL.crate, flat: true });
-    const bandMat = inkMaterial({ color: 0x7b4a35 });
+    const crateMat = inkMaterial({ color: PAL.crate, flat: true, space: 'object', hatchScale: 0.7 });
+    const bandMat = inkMaterial({ color: 0x7b4a35, space: 'object', hatchScale: 0.7 });
     const mkCrate = (x, y, z, s) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(s, s, s), crateMat);
       // a darker band so crates read as crates
@@ -243,7 +253,7 @@ export class World {
     for (let row = 0; row < 3; row++) for (let i = 0; i < 3 - row; i++) mkCrate(cx + i * 1.05 + row * 0.52, 0.5 + row * 1.0, cz, 1);
     mkCrate(-6, 0.4, -3, 0.8); mkCrate(-7.2, 0.4, -2.2, 0.8);
     // round boulders you can shove down the ramps
-    const rockMat = inkMaterial({ color: PAL.rock, flat: true });
+    const rockMat = inkMaterial({ color: PAL.rock, flat: true, space: 'object', hatchScale: 0.7 });
     for (const [x, z, r] of [[-3, -8, 0.6], [3, -12, 0.8], [12, -30, 0.7], [-8, -24, 0.5]]) {
       const m = new THREE.Mesh(faceted(new THREE.IcosahedronGeometry(r, 1), r * 0.08), rockMat);
       m.position.set(x, r + 0.1, z); m.castShadow = m.receiveShadow = true;

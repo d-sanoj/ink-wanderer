@@ -14,7 +14,7 @@ export const SPOTS = {
   muralStand: new THREE.Vector3(11.8, 0, -55),
   gate: new THREE.Vector3(-8, 3.5, -96),
   gateStand: new THREE.Vector3(-8, 0, -93),
-  lantern: new THREE.Vector3(-6, 34.3, -122),
+  lantern: new THREE.Vector3(-6, 31.3, -122),   // lamp core inside the spire's lamp room
 };
 
 export function buildSetpieces(world) {
@@ -69,12 +69,18 @@ export function buildSetpieces(world) {
   scene.add(mural);
   out.mural = mural;
 
-  // ---- one lantern still burning at the top of the spire ----
-  const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.75, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffd36a }));
-  lantern.position.copy(SPOTS.lantern); scene.add(lantern);
-  const halo = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.25, 24), new THREE.MeshBasicMaterial({ color: 0xffe9a8, side: THREE.DoubleSide }));
-  halo.position.copy(SPOTS.lantern); scene.add(halo);
-  out.lantern = { lantern, halo };
+  // ---- one lamp still burning in the spire's lamp room ----
+  const L = SPOTS.lantern;
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.75, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffd36a }));
+  core.position.copy(L); scene.add(core);
+  const cage = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.8, 1.4, 6, 1, true),
+    inkMaterial({ color: 0x3a2a2a, space: 'object' }));
+  cage.material.side = THREE.DoubleSide; cage.position.copy(L).add(new THREE.Vector3(0, -0.2, 0)); scene.add(cage);
+  const glowTex = new THREE.CanvasTexture(drawGlow()); glowTex.colorSpace = THREE.SRGBColorSpace;
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  glow.layers.set(FX_LAYER); glow.position.copy(L); glow.scale.setScalar(9); scene.add(glow);
+  const light = new THREE.PointLight(0xffb050, 0, 28, 1.4); light.position.copy(L); scene.add(light);
+  out.lantern = { core, glow, light, level: 0 };
   return out;
 }
 
@@ -90,8 +96,10 @@ export function updateSetpieces(sp, dt, time, camera) {
       p.m.material.opacity = k < 0.1 ? k / 0.1 : k > 0.7 ? Math.max(0, (1 - k) / 0.3) : 1;
     }
   }
-  const h = sp.lantern.halo; h.lookAt(camera.position);
-  const s = 1 + Math.sin(time * 3) * 0.08; h.scale.setScalar(s);
+  const l = sp.lantern, flick = 1 + Math.sin(time * 7.3) * 0.04 + Math.sin(time * 13.1) * 0.03;
+  l.glow.material.opacity = (0.25 + l.level * 0.75) * flick;
+  l.glow.scale.setScalar((5 + l.level * 6) * flick);
+  l.light.intensity = l.level * 60 * flick;
 }
 
 // Child-drawn height marks: a canvas "carving" in ink on pale stone.
@@ -154,5 +162,21 @@ function drawPuff() {
   g.strokeStyle = 'rgba(42,24,32,0.55)'; g.lineWidth = 3;     // a few hatch strokes in the shade
   for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(60 + i * 18, 214); g.lineTo(84 + i * 18, 186); g.stroke(); }
   g.restore();
+  return c;
+}
+
+function drawGlow() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(128, 128, 4, 128, 128, 128);
+  grd.addColorStop(0, 'rgba(255,230,160,1)'); grd.addColorStop(0.18, 'rgba(255,190,90,0.75)');
+  grd.addColorStop(0.5, 'rgba(255,140,60,0.18)'); grd.addColorStop(1, 'rgba(255,120,40,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 256, 256);
+  // inked rays, comic style
+  g.strokeStyle = 'rgba(255,220,150,0.55)'; g.lineWidth = 3; g.lineCap = 'round';
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + (i % 2) * 0.1, r0 = 34, r1 = i % 2 ? 80 : 112;
+    g.beginPath(); g.moveTo(128 + Math.cos(a) * r0, 128 + Math.sin(a) * r0); g.lineTo(128 + Math.cos(a) * r1, 128 + Math.sin(a) * r1); g.stroke();
+  }
   return c;
 }

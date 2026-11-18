@@ -27,16 +27,16 @@ export class Companion {
 
   _build() {
     const g = new THREE.Group();
-    const paper = inkMaterial({ color: 0xfbf3e4 });
+    const paper = inkMaterial({ color: 0xfbf3e4, space: 'object', hatchScale: 0.35 });
     const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), paper);
     body.scale.set(0.8, 0.8, 1.9);
     const wingGeo = new THREE.BufferGeometry();
     wingGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.12, 0.42, 0.05, 0.02, 0.05, 0, -0.18, 0, 0, 0.12, 0.05, 0, -0.18, 0.42, 0.05, 0.02], 3));
     wingGeo.computeVertexNormals();
-    const wingMat = inkMaterial({ color: 0xf6dcc4 }); wingMat.side = THREE.DoubleSide;
+    const wingMat = inkMaterial({ color: 0xf6dcc4, space: 'object', hatchScale: 0.35 }); wingMat.side = THREE.DoubleSide;
     const wl = new THREE.Mesh(wingGeo, wingMat), wr = new THREE.Mesh(wingGeo, wingMat);
     wr.scale.x = -1;
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), inkMaterial({ color: 0xe0405a }));
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), inkMaterial({ color: 0xe0405a, space: 'object', hatchScale: 0.35 }));
     dot.position.set(0, 0.06, 0.12);
     for (const m of [body, wl, wr, dot]) { m.castShadow = true; g.add(m); }
     g.scale.setScalar(1.9);

@@ -113,16 +113,16 @@ export class Player {
   _buildPlaceholder() {
     const { radius, halfHeight } = CONFIG.player;
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(radius, halfHeight * 2, 6, 12), inkMaterial({ color: 0xf7efe2 }));
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(radius, halfHeight * 2, 6, 12), inkMaterial({ color: 0xf7efe2, space: 'object', hatchScale: 0.6 }));
     body.position.y = halfHeight + radius;
-    const scarf = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.08, radius * 1.12, 0.2, 12), inkMaterial({ color: 0xe0405a }));
+    const scarf = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.08, radius * 1.12, 0.2, 12), inkMaterial({ color: 0xe0405a, space: 'object', hatchScale: 0.6 }));
     scarf.position.y = 1.35;
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.04), inkMaterial({ color: 0xe0405a }));
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.04), inkMaterial({ color: 0xe0405a, space: 'object', hatchScale: 0.6 }));
     tail.position.set(0.12, 1.15, -radius - 0.02); tail.rotation.z = 0.2;
     // visor shows facing direction (+z is forward)
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.13, 0.12), inkMaterial({ color: 0x2b4f8f }));
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.13, 0.12), inkMaterial({ color: 0x2b4f8f, space: 'object', hatchScale: 0.6 }));
     visor.position.set(0, 1.55, radius - 0.03);
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.5, 0.2), inkMaterial({ color: 0x3a6fb0 }));
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.5, 0.2), inkMaterial({ color: 0x3a6fb0, space: 'object', hatchScale: 0.6 }));
     pack.position.set(0, 1.0, -radius - 0.06);
     for (const m of [body, scarf, tail, visor, pack]) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
     g.userData = { body, tail };

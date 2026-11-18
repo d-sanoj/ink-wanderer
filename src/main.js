@@ -17,6 +17,7 @@ import { CutsceneUI } from './cutscene/CutsceneUI.js';
 import { CutscenePlayer } from './cutscene/CutscenePlayer.js';
 import { Story } from './story/Story.js';
 import { AudioManager } from './audio/AudioManager.js';
+import { Environment } from './render/Environment.js';
 
 const FALL_LINES = [
   'The ground was further down than it looked.',
@@ -43,10 +44,13 @@ async function boot() {
   sun.shadow.mapSize.set(CONFIG.render.shadowMapSize, CONFIG.render.shadowMapSize);
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06;
   scene.add(sun, sun.target);
-  scene.add(new THREE.HemisphereLight(0xbcd3f0, 0xf0b090, 1.25));
+  const hemi = new THREE.HemisphereLight(0xbcd3f0, 0xf0b090, 1.25);
+  scene.add(hemi);
 
   const world = new World(scene, physics);
   const setpieces = buildSetpieces(world);
+  const env = new Environment({ sun, hemi, ink, lamp: (v) => { setpieces.lantern.level = v; } });
+  sunDir.copy(env.sunDir);
   const player = new Player(scene);
   const companion = new Companion(scene);
   const controller = new CharacterController(physics, world.spawn);
@@ -91,7 +95,7 @@ async function boot() {
     },
     get mode() { return mode; },
   };
-  const cutscenes = new CutscenePlayer({ camera, ui, audio, input, game, actors: { player, companion } });
+  const cutscenes = new CutscenePlayer({ camera, ui, audio, input, game, ink, env, actors: { player, companion } });
   game.cutscenes = cutscenes;
   const story = new Story(game);
 
@@ -143,7 +147,7 @@ async function boot() {
     const [y, p, d] = params.get('cam').split(',').map(Number);
     tpc.yaw = y; tpc.pitch = p; if (d) { tpc.wantDistance = d; tpc.curDistance = d; }
   }
-  window.__game = { scene, camera, controller, tpc, player, companion, physics, world, ink, input, hud, story, cutscenes, ui, audio, THREE, SPOTS, get mode() { return mode; } };
+  window.__game = { env, scene, camera, controller, tpc, player, companion, physics, world, ink, input, hud, story, cutscenes, ui, audio, THREE, SPOTS, get mode() { return mode; } };
 
   // ---- loop ----
   const timer = new THREE.Timer();
@@ -197,7 +201,7 @@ async function boot() {
     for (let t = 0; t < at; t += DT) {
       stepPhysics(DT); physics.syncMeshes(1);
       controller.renderFeet(1, feet); player.root.position.copy(feet); player.root.rotation.y = controller.facing;
-      player.update(DT, motion()); cutscenes.update(DT); companion.update(DT, player.root, camera); ui.update(DT);
+      player.update(DT, motion()); cutscenes.update(DT); companion.update(DT, player.root, camera); ui.update(DT); env.update(DT);
     }
   }
 
@@ -259,6 +263,7 @@ async function boot() {
     sun.target.position.copy(focus);
     sun.position.copy(focus).addScaledVector(sunDir, 150);
 
+    env.update(dt); sunDir.copy(env.sunDir);
     world.update(time);
     updateSetpieces(setpieces, dt, time, camera);
     hud.update(dt); ui.update(dt);

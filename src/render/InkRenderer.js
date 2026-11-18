@@ -36,11 +36,25 @@ export class InkRenderer {
       uFogColor: { value: new THREE.Color(0xf8d9c2) },
       uFogDensity: { value: 0.0048 },
       uShowOutlines: { value: 1 },
+      uScreenHatch: { value: 0 },
     };
     this.postScene = new THREE.Scene();
     this.postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.postMat = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false });
     this.postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.postMat));
+
+    // final pass: depth of field + colour grade + vignette
+    this.rtPost = new THREE.WebGLRenderTarget(1, 1, { type: THREE.UnsignedByteType });
+    this.grade = {
+      tInk: { value: this.rtPost.texture }, tDepth: { value: this.rtColor.depthTexture },
+      uRes: this.uniforms.uRes, uNear: this.uniforms.uNear, uFar: this.uniforms.uFar,
+      uFocus: { value: 10 }, uAperture: { value: 0 },          // aperture = max blur radius in px
+      uGain: { value: new THREE.Vector3(1, 1, 1) }, uLift: { value: new THREE.Vector3(0, 0, 0) },
+      uSat: { value: 1 }, uContrast: { value: 1 }, uVignette: { value: 0.35 }, uTime: this.uniforms.uTime,
+    };
+    this.gradeScene = new THREE.Scene();
+    this.gradeScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({ uniforms: this.grade, vertexShader: VERT, fragmentShader: GRADE, depthTest: false, depthWrite: false })));
   }
 
   /** Dynamic resolution: scale is multiplied into the device pixel ratio. */
@@ -55,7 +69,7 @@ export class InkRenderer {
     this.renderer.setSize(w, h, false);
     const pr = this.renderer.getPixelRatio();
     const W = Math.floor(w * pr), H = Math.floor(h * pr);
-    this.rtColor.setSize(W, H); this.rtNormal.setSize(W, H);
+    this.rtColor.setSize(W, H); this.rtNormal.setSize(W, H); this.rtPost.setSize(W, H);
     this.uniforms.uRes.value.set(W, H);
     this.uniforms.uLineScale.value = Math.max(1, H / 800);
   }
@@ -81,8 +95,10 @@ export class InkRenderer {
     u.uCamWorld.value.copy(camera.matrixWorld);
     u.uSunDir.value.copy(sunDir);
     u.uTime.value = time;
-    r.setRenderTarget(null);
+    r.setRenderTarget(this.rtPost);
     r.render(this.postScene, this.postCam);
+    r.setRenderTarget(null);
+    r.render(this.gradeScene, this.postCam);
   }
 }
 
@@ -96,7 +112,7 @@ precision highp float;
 varying vec2 vUv;
 uniform sampler2D tColor, tDepth, tNormal;
 uniform vec2 uRes;
-uniform float uNear, uFar, uTime, uLineScale, uFogDensity, uShowOutlines;
+uniform float uNear, uFar, uTime, uLineScale, uFogDensity, uShowOutlines, uScreenHatch;
 uniform mat4 uInvProj, uCamWorld;
 uniform vec3 uSunDir, uInk, uSkyTop, uSkyHorizon, uFogColor;
 
@@ -195,7 +211,7 @@ void main() {
     float band = smoothstep(0.25, 0.4, shade) * (1.0 - smoothstep(0.55, 0.7, shade));
     float dotOn = step(1.0 - band * 0.35, hash(cell)) * (1.0 - smoothstep(0.18, 0.3, length(inCell)));
     hatch = max(hatch, dotOn * (1.0 - fog));
-    col = mix(col, toSRGB(uInk), hatch * 0.8);
+    col = mix(col, toSRGB(uInk), hatch * 0.8 * uScreenHatch);
 
     // ---- outlines ----
     float o = 1.5 * uLineScale;
@@ -245,8 +261,46 @@ void main() {
   float blot = fbm(frag * 0.004) - 0.5;
   col *= 1.0 + grain * 0.07 + fibre * 0.03 + blot * 0.07;
   col = mix(col, col * vec3(1.0, 0.96, 0.9), 0.25);       // warm paper tint
-  vec2 vc = uv - 0.5;
-  col *= 1.0 - dot(vc, vc) * 0.35;
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`;
+
+const GRADE = /* glsl */`
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D tInk, tDepth;
+uniform vec2 uRes;
+uniform float uNear, uFar, uFocus, uAperture, uSat, uContrast, uVignette, uTime;
+uniform vec3 uGain, uLift;
+float viewZ(vec2 uv) {
+  float ndc = texture2D(tDepth, uv).x * 2.0 - 1.0;
+  return (2.0 * uNear * uFar) / (uFar + uNear - ndc * (uFar - uNear));
+}
+float coc(vec2 uv) { float z = viewZ(uv); return clamp(abs(z - uFocus) / max(z, 0.01) * 2.2, 0.0, 1.0) * uAperture; }
+void main() {
+  vec2 px = 1.0 / uRes;
+  vec3 col = texture2D(tInk, vUv).rgb;
+  if (uAperture > 0.01) {
+    float c = coc(vUv);
+    if (c > 0.6) {
+      vec3 acc = col; float wsum = 1.0;
+      for (int i = 0; i < 20; i++) {
+        float fi = float(i) + 0.5;
+        float r = sqrt(fi / 20.0) * c;
+        float a = fi * 2.39996;
+        vec2 q = vUv + vec2(cos(a), sin(a)) * r * px;
+        float w = clamp(coc(q) / max(c, 0.001), 0.0, 1.0);   // don't pull sharp foreground into blur
+        acc += texture2D(tInk, q).rgb * w; wsum += w;
+      }
+      col = acc / wsum;
+    }
+  }
+  col = col * uGain + uLift;
+  float l = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(vec3(l), col, uSat);
+  col = (col - 0.5) * uContrast + 0.5;
+  vec2 vc = vUv - 0.5; vc.x *= uRes.x / uRes.y * 0.75;
+  col *= 1.0 - smoothstep(0.2, 0.9, length(vc)) * uVignette;
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 `;
