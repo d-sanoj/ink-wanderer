@@ -57,10 +57,22 @@ it a second light Wren lit herself.
 | 2 | **The height wall:** Wren walks to the carved wall behind the colonnade; the child's height marks, and the last one lower. Moth almost says something. | Ruins, behind the colonnade | Trigger volume | `heightWall` |
 | 3 | **Dusk at the gate:** silent gate, no smoke, then the camera cranes up to reveal one lit lamp at the top of the spire. End card for the slice; free roam afterwards. | Sefra's gate | Trigger volume | `gate` |
 
+### Combat beats woven into the walk home (see `docs/COMBAT.md`)
+| # | Beat | Where | Story purpose |
+|---|---|---|---|
+| C1 | **First Teeth:** skitterers at the crash site (tutorial) | Crash site | The desert is not empty; Moth is a nervous coach |
+| C2 | **The Ruins Have Teeth:** a ruin sentinel wakes | Ruins | Bram's warning comes true; a heart container: Wren is braver than she thinks |
+| C3 | **Ambush on the Pilgrim Road:** right after the height wall | Pilgrim road | Grief turns to anger. Dust-casters strike while Wren is shaken |
+| C4 | **The Glass Warden:** the toll-keeper of the post road | Toll stones | Wren learns the Charged Slash; the road is guarded for a reason |
+| C5 | **The Dune Leviathan** | The Drowned Road | The answer to "the post riders stopped coming": it swallowed them. Freeing their lanterns releases two years of letters to Wren. The last one is in a stranger's hand (Teo's, revealed in Act III) |
+
+Sefra's gate stays banked with sand until the Leviathan falls. After the finisher, the dusk arrival at the gate becomes the slice's ending.
+
 ### Key lines
 - Opening: *"Eleven years since I last saw that spire." / "Ila's letters?" / "...All of them. Still tied."*
 - Height wall: *"She was supposed to keep growing."*
 - Gate: *"Ila always said she'd leave a light on." / "Then someone is still keeping it."*
+- Leviathan: *"Then that's where my letters went."* / *"The last one isn't in Ila's hand." / "...Then I'll read it at home."*
 
 ## Audio direction
 Procedural for now (no licensed music): wind bed, a soft minor-key drone that swells in cutscenes,
