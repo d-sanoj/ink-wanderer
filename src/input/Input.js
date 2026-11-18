@@ -20,6 +20,8 @@ export class Input {
     this.toggles = new Set();          // one-shot keys like 'KeyF'
     this._mouse = new THREE.Vector2();
     this._padJumpWas = false;
+    this._padSkip = false;
+    this.skipHeld = false;
     this._touch = { stickId: null, stickOrigin: new THREE.Vector2(), stick: new THREE.Vector2(), lookId: null, lookLast: new THREE.Vector2(), lookDelta: new THREE.Vector2(), run: false };
 
     addEventListener('keydown', (e) => {
@@ -59,6 +61,7 @@ export class Input {
       this.look.x += rx * c.stickSensitivity * dt;
       this.look.y += ry * c.stickSensitivity * dt * 0.7;
       const jump = p.buttons[0]?.pressed;           // A / Cross
+      this._padSkip = jump;
       if (jump && !this._padJumpWas) this.jumpPressed = true;
       this._padJumpWas = jump;
       // run: hold B / Circle, L3 or right trigger
@@ -74,6 +77,7 @@ export class Input {
     this.look.x += t.lookDelta.x * 0.006; this.look.y += t.lookDelta.y * 0.006; t.lookDelta.set(0, 0);
     if (t.run) this.run = true;
 
+    this.skipHeld = k.has('Space') || k.has('Enter') || k.has('KeyE') || this._padSkip || t.skipHeld;
     this.move.set(mx, my);
     if (this.move.lengthSq() > 1) this.move.normalize();
   }
@@ -114,7 +118,8 @@ export class Input {
     };
     el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
     const jb = document.getElementById('btn-jump'), rb = document.getElementById('btn-run');
-    jb.addEventListener('touchstart', (e) => { this.jumpPressed = true; e.preventDefault(); }, { passive: false });
+    jb.addEventListener('touchstart', (e) => { this.jumpPressed = true; t.skipHeld = true; e.preventDefault(); }, { passive: false });
+    jb.addEventListener('touchend', () => { t.skipHeld = false; });
     rb.addEventListener('touchstart', (e) => { t.run = !t.run; rb.classList.toggle('on', t.run); e.preventDefault(); }, { passive: false });
   }
 }

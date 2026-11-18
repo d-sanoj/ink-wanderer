@@ -35,6 +35,17 @@ export class Player {
     this.modelSlot.add(this.placeholder);
   }
 
+  /**
+   * Cutscene poses. With a real model, map these to clips (e.g. 'LyingIdle', 'GetUp')
+   * via onPose listeners; the placeholder just tips the capsule over.
+   */
+  setPose(pose, instant = false) {
+    this.pose = pose;
+    this.poseBlend = instant ? (pose === 'lying' ? 1 : 0) : this.poseBlend ?? 0;
+    for (const fn of this.poseListeners ?? []) fn(pose);
+  }
+  onPose(fn) { (this.poseListeners ??= new Set()).add(fn); return () => this.poseListeners.delete(fn); }
+
   /** Subscribe to animation state changes: fn(newState, prevState). Returns unsubscribe. */
   onAnimState(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
 
@@ -88,6 +99,14 @@ export class Player {
       this.mixer.update(dt);
     }
     if (this.placeholder) this._animatePlaceholder(dt, motion);
+    // pose blend (lying <-> standing), applied to the model slot so it works for any model
+    const want = this.pose === 'lying' ? 1 : 0;
+    this.poseBlend = this.poseBlend ?? 0;
+    this.poseBlend += (want - this.poseBlend) * (1 - Math.exp(-dt * (want ? 20 : 2.2)));
+    const b = this.poseBlend;
+    this.modelSlot.rotation.x = -Math.PI / 2 * b + Math.sin(b * Math.PI) * 0.0;
+    this.modelSlot.position.y = 0.36 * b;
+    this.modelSlot.rotation.z = 0.25 * b;
   }
 
   // ---------- placeholder (clearly a stand-in) ----------
