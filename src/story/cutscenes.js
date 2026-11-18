@@ -91,7 +91,7 @@ export const CUTSCENES = {
   gate: {
     id: 'gate', mood: 'ending',
     shots: [
-      { dur: 6, type: 'dolly', from: [G.x + 2.5, G.y + 1.2, G.z + 13], to: [G.x + 1.5, G.y + 1.6, G.z + 9.5], lookFrom: [G.x, G.y + 4, G.z], lookTo: [G.x, G.y + 7, G.z - 4], ease: 'inOutSine' },
+      { dur: 6, type: 'dolly', from: [G.x + 9, G.y + 2.5, G.z + 36], to: [G.x + 5, G.y + 2.2, G.z + 27], lookFrom: [G.x, G.y + 6, G.z - 4], lookTo: [G.x, G.y + 7, G.z - 8], fov: 42, ease: 'inOutSine' },
       { dur: 9, type: 'spline', points: [[G.x + 1.2, G.y + 3, G.z + 6], [G.x + 0.5, G.y + 12, G.z + 1], [G.x - 1, G.y + 24, G.z - 8]], lookPoints: [[G.x, G.y + 5, G.z - 6], [L.x, L.y - 8, L.z], [L.x, L.y, L.z]], ease: 'inOutSine' },
       { dur: 7, type: 'hold', pos: [L.x + 7, L.y + 1.5, L.z + 10], look: [L.x, L.y, L.z], fov: 35 },
       { dur: 9, type: 'orbit', center: (c) => c.actors.player.root.position.clone().add(new THREE.Vector3(0, 1.4, 0)), radius: 3.2, height: -0.4, fromDeg: -30, toDeg: -5, lookOffset: [0, 0.5, 0], ease: 'inOutSine' },
