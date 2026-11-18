@@ -104,8 +104,14 @@ export class CharacterController {
 
     // bonk head on ceilings
     if (this.vel.y > 0 && mv.y < desired.y * 0.5) this.vel.y = 0;
-    // actual horizontal velocity after collisions (prevents velocity building up against walls)
-    if (dt > 0) { this.vel.x = mv.x / dt; this.vel.z = mv.z / dt; }
+    // NOTE: we intentionally do not feed the collision-resolved movement back into
+    // vel.x/z on the ground: doing so kills Rapier's auto-step and ramp entry.
+    this.actualSpeed = Math.hypot(mv.x, mv.z) / dt;
+    if (!this.grounded && dt > 0) { // in the air, walls do absorb momentum
+      const keep = 0.25;
+      this.vel.x = this.vel.x * keep + (mv.x / dt) * (1 - keep);
+      this.vel.z = this.vel.z * keep + (mv.z / dt) * (1 - keep);
+    }
 
     this.pos.x += mv.x; this.pos.y += mv.y; this.pos.z += mv.z;
     this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y, z: this.pos.z });
@@ -165,7 +171,7 @@ export class CharacterController {
     return out.lerpVectors(this.prevPos, this.pos, alpha).setY(out.y - this.feetOffset);
   }
 
-  get horizontalSpeed() { return Math.hypot(this.vel.x, this.vel.z); }
+  get horizontalSpeed() { return this.actualSpeed ?? 0; }
 
   animState() {
     if (this.landTimer > 0) return 'land';

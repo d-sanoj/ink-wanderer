@@ -1,0 +1,68 @@
+// Automated movement checks against the running preview server.
+import { chromium } from 'playwright';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+const base = process.argv[2] ?? 'http://localhost:4173/';
+const root = path.join(os.homedir(), '.cache/ms-playwright');
+const chrome = fs.readdirSync(root).filter((d) => d.startsWith('chromium-')).sort().reverse().map((d) => path.join(root, d, 'chrome-linux64/chrome')).find(fs.existsSync);
+const browser = await chromium.launch({ executablePath: chrome, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+
+async function setup(q) {
+  await page.goto(base + '?play&' + q);
+  await page.waitForFunction(() => document.body.classList.contains('ready'));
+  await page.waitForTimeout(1200);
+}
+const st = () => page.evaluate(() => { const c = window.__game.controller; return { x: +c.pos.x.toFixed(2), y: +c.pos.y.toFixed(2), z: +c.pos.z.toFixed(2), g: c.grounded, steep: c.steep, anim: window.__game.player.state, fall: +c.lastFall.toFixed(1) }; });
+async function hold(keys, ms) { for (const k of keys) await page.keyboard.down(k); await page.waitForTimeout(ms); for (const k of keys) await page.keyboard.up(k); }
+const results = [];
+const check = (name, ok, info) => { results.push(`${ok ? 'PASS' : 'FAIL'} ${name} ${JSON.stringify(info)}`); };
+
+// 1. walk forward on flat ground (camera yaw PI => forward is +z? we set cam yaw so W = -z)
+await setup('cam=0,-0.2');
+let a = await st(); await hold(['KeyW'], 1500); let b = await st();
+check('walk moves forward (-z, yaw 0)', b.z < a.z - 2 && b.g, { a, b });
+await hold(['KeyW', 'ShiftLeft'], 1500); let c = await st();
+check('run is faster', (b.z - c.z) > (a.z - b.z) * 1.3, { b, c });
+// 2. jump
+await page.keyboard.press('Space'); await page.waitForTimeout(250); let j = await st();
+check('jump leaves ground', j.y > c.y + 0.8, { c, j });
+await page.waitForTimeout(1200); let jl = await st();
+check('lands again', jl.g && Math.abs(jl.y - c.y) < 0.3, { jl });
+// 3. auto-step: 0.35 block at x=-10.6,z=-18 ; walk into it from +z
+await setup('pos=-10.6,1.2,-13&cam=0,-0.2');
+await hold(['KeyW'], 1050); let s1 = await st();
+check('steps up 0.35 ledge', s1.y > 1.15 && s1.z < -16.7, s1);
+// 0.8 block at x=-4.4 blocks walking
+await setup('pos=-4.4,1.2,-13&cam=0,-0.2');
+await hold(['KeyW'], 1700); let s2 = await st();
+check('0.8 ledge blocks walking', s2.z > -16.8 && s2.y < 1.3, s2);
+// 4. ramps: 32 deg climbable (x=7), 56 deg not (x=17). Ramps rise toward -z from z=-38+cos*3.5
+await setup('pos=7,1.2,-30&cam=0,-0.2');
+await hold(['KeyW'], 3200); let r1 = await st();
+check('climbs 32deg ramp', r1.y > 3.0, r1);
+await setup('pos=17,1.2,-30&cam=0,-0.2');
+await hold(['KeyW'], 3200); let r2 = await st();
+check('cannot climb 56deg ramp', r2.y < 3.0, r2);
+// 5. steep slide: drop the player onto the middle of the 56deg ramp
+await setup('pos=17,4.5,-39&cam=0,-0.2');
+await page.waitForTimeout(1500); let sl = await st();
+check('slides off steep ramp', sl.z > -37.5 && sl.y < 2.5, sl);
+// 6. fatal fall from tower platform (14m)
+await setup('pos=64,15.2,-18&cam=3.14159,-0.2');
+let t0 = await st();
+await hold(['KeyW'], 1200); // walk off the +z edge of the 14 m platform
+await page.waitForTimeout(2500); let t1 = await st();
+const toast = await page.evaluate(() => document.getElementById('toast').textContent);
+check('fatal fall respawns with message', toast.length > 0, { t0, t1, toast });
+// 7. pushing crates
+await setup('pos=8,1.2,0&cam=0,-0.2');
+const crate0 = await page.evaluate(() => { const d = window.__game.physics.dynamic[0].body.translation(); return { x: d.x, z: d.z }; });
+await hold(['KeyW'], 2500);
+const crate1 = await page.evaluate(() => { const d = window.__game.physics.dynamic.map((q) => q.body.translation()); return d.slice(0, 6).map((p) => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2) })); });
+check('crates get pushed', crate1.some((p) => p.z < -4.3), { crate0, crate1 });
+console.log(results.join('\n'));
+console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');
+await browser.close();

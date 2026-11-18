@@ -59,7 +59,7 @@ async function boot() {
   // ---- title / start ----
   let playing = false;
   const start = () => {
-    if (!playing) { playing = true; hud.hideTitle(); tpc.yaw = Math.PI; tpc.pitch = -0.22; }
+    if (!playing) { playing = true; hud.hideTitle(); tpc.yaw = 0; tpc.pitch = -0.22; }
     input.requestLock();
   };
   canvas.addEventListener('click', start);

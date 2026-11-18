@@ -6,7 +6,7 @@ export class ThirdPersonCamera {
   constructor(camera, physics) {
     this.camera = camera;
     this.physics = physics;
-    this.yaw = Math.PI;        // looking toward -z from behind the player
+    this.yaw = 0;              // yaw 0: camera sits at +z, looking toward -z
     this.pitch = -0.25;
     this.distance = CONFIG.camera.distance;
     this.wantDistance = CONFIG.camera.distance;
