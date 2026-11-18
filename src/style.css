@@ -57,3 +57,14 @@ body.cinematic #hint, body.cinematic #objective { opacity: 0; }
 #objective::before { content: '\2726  '; color: #e0405a; }
 #objective.pulse { animation: pulse 1.2s ease-out 2; }
 @keyframes pulse { 50% { transform: scale(1.04) rotate(-0.5deg); } }
+
+#prompt { position: fixed; left: 50%; bottom: 18vh; transform: translateX(-50%); font: 18px Georgia, serif; background: var(--paper); border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); padding: 6px 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+#prompt.show { opacity: 1; }
+#prompt b { background: var(--ink); color: var(--paper); padding: 0 6px; margin-right: 6px; }
+#pause { position: fixed; inset: 0; background: rgba(36,21,29,0.55); display: flex; align-items: center; justify-content: center; z-index: 20; }
+#pause .panel { background: var(--paper); border: 3px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); padding: 22px 34px; min-width: 340px; transform: rotate(-0.6deg); }
+#pause h2 { margin: 0 0 6px; font: 900 34px Georgia, serif; letter-spacing: .12em; text-transform: uppercase; }
+#pause h3 { margin: 18px 0 8px; font: 900 16px Georgia, serif; letter-spacing: .2em; text-transform: uppercase; border-top: 2px solid var(--ink); padding-top: 12px; }
+#pause .menu { margin-top: 10px; }
+#pause label { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 6px 0; font: 16px Georgia, serif; }
+#pause .small, #p-msg { font: italic 13px Georgia, serif; opacity: .8; margin: 8px 0 0; }

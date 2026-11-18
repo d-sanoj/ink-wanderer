@@ -19,6 +19,10 @@ import { CutscenePlayer } from './cutscene/CutscenePlayer.js';
 import { Story } from './story/Story.js';
 import { AudioManager } from './audio/AudioManager.js';
 import { Environment } from './render/Environment.js';
+import { inkHatchUniforms } from './render/inkMaterial.js';
+import { Save } from './core/Save.js';
+import { PauseMenu } from './ui/Menus.js';
+import { Npc, NPC_DEFS, dialogueScene } from './npc/Npc.js';
 
 const FALL_LINES = [
   'The ground was further down than it looked.',
@@ -95,6 +99,7 @@ async function boot() {
         tpc.snap(controller.renderFeet(1, new THREE.Vector3()));
         input.requestLock();
         onDone?.(skipped);
+        saveGame();
       });
     },
     get mode() { return mode; },
@@ -102,6 +107,53 @@ async function boot() {
   const cutscenes = new CutscenePlayer({ camera, ui, audio, input, game, ink, env, actors: { player, companion } });
   game.cutscenes = cutscenes;
   const story = new Story(game);
+  const npcs = NPC_DEFS.map((d) => new Npc(scene, physics, d));
+  const promptEl = document.getElementById('prompt');
+
+  // ---- settings, save / load, pause ----
+  let settings = Save.settings();
+  const applySettings = (st) => {
+    settings = st;
+    audio.setVolume?.(st.volume);
+    input.sensitivity = st.sensitivity; input.invertY = st.invertY;
+    ink.uniforms.uShowOutlines.value = st.outlines ? 1 : 0;
+    inkHatchUniforms.uHatchOn.value = st.hatching ? 1 : 0;
+    game.difficulty = st.difficulty;
+  };
+  const saveGame = () => {
+    if (mode === 'title') return;
+    Save.write({
+      flags: [...story.flags], pos: controller.safePos.toArray(), facing: controller.facing,
+      env: env.name, objective: document.getElementById('objective').textContent,
+      npcTalks: Object.fromEntries(npcs.map((n) => [n.def.id, n.talkIndex])),
+      progress: game.progress ?? null,
+    });
+  };
+  const loadGame = (data) => {
+    story.flags = new Set(data.flags ?? []);
+    const p = new THREE.Vector3(...data.pos);
+    controller.teleport(p); controller.safePos.copy(p); controller.facing = data.facing ?? 0;
+    env.set(data.env ?? 'noon', 0);
+    ui.setObjective(data.objective || '');
+    for (const n of npcs) n.talkIndex = data.npcTalks?.[n.def.id] ?? 0;
+    if (data.progress) game.progress = data.progress;
+    tpc.yaw = controller.facing + Math.PI; tpc.pitch = -0.2;
+    tpc.snap(controller.renderFeet(1, new THREE.Vector3()));
+    companion.place(p.clone().add(new THREE.Vector3(0.8, 1.2, 0)));
+  };
+  game.save = saveGame;
+  let pausedFrom = null;
+  const pause = () => { if (mode !== 'play') return; pausedFrom = mode; mode = 'paused'; menu.show(); if (document.pointerLockElement) document.exitPointerLock(); };
+  const resume = () => { if (mode !== 'paused') return; mode = pausedFrom ?? 'play'; menu.hide(); input.requestLock(); };
+  const menu = new PauseMenu({ resume, save: saveGame, quit: () => { saveGame(); location.href = location.pathname; }, apply: applySettings });
+  applySettings(settings);
+  let wasLocked = false;
+  document.addEventListener('pointerlockchange', () => {
+    const locked = !!document.pointerLockElement;
+    if (wasLocked && !locked && mode === 'play') pause();
+    wasLocked = locked;
+  });
+  let autosave = 0;
 
   controller.events.onFatalFall = () => {
     hud.flashFade(1.0);
@@ -124,8 +176,16 @@ async function boot() {
   addEventListener('resize', resize); resize();
 
   // ---- title screen ----
+  const contBtn = document.getElementById('btn-continue');
+  if (Save.has()) contBtn.classList.remove('hidden');
+  contBtn.addEventListener('click', (e) => {
+    e.stopPropagation(); if (mode !== 'title') return;
+    const data = Save.load(); if (!data) return;
+    audio.start(); hud.hideTitle(); loadGame(data); mode = 'play'; input.requestLock();
+  });
   const newGame = () => {
     if (mode !== 'title') return;
+    Save.clear();
     audio.start();
     hud.hideTitle();
     story.start('opening');
@@ -151,7 +211,7 @@ async function boot() {
     const [y, p, d] = params.get('cam').split(',').map(Number);
     tpc.yaw = y; tpc.pitch = p; if (d) { tpc.wantDistance = d; tpc.curDistance = d; }
   }
-  window.__game = { env, decor, mergeInfo, scene, camera, controller, tpc, player, companion, physics, world, ink, input, hud, story, cutscenes, ui, audio, THREE, SPOTS, get mode() { return mode; } };
+  window.__game = { npcs, saveGame, loadGame, pause, resume, menu, env, decor, mergeInfo, scene, camera, controller, tpc, player, companion, physics, world, ink, input, hud, story, cutscenes, ui, audio, THREE, SPOTS, get mode() { return mode; } };
 
   // ---- loop ----
   const timer = new THREE.Timer();
@@ -218,6 +278,16 @@ async function boot() {
     if (input.consumeToggle('KeyH')) hud.toggleHint();
     if (input.consumeToggle('KeyO')) ink.uniforms.uShowOutlines.value ^= 1;
     if (input.consumeToggle('KeyR') && mode === 'play') { controller.teleport(controller.safePos); hud.flashFade(0.5); }
+    if (input.consumeToggle('KeyP') || input.consumeToggle('Pause') || input.consumeToggle('Escape')) { if (mode === 'play') pause(); else if (mode === 'paused') resume(); }
+    if (mode === 'paused') { ink.render(scene, camera, sunDir, time); requestAnimationFrame(frame); return; }
+    // talk to nearby townsfolk
+    let near = null;
+    if (mode === 'play') for (const n of npcs) if (n.position.distanceTo(controller.pos) < 2.8) near = n;
+    promptEl.classList.toggle('show', !!near);
+    if (near) promptEl.innerHTML = `<b>E</b>Talk to ${near.name}`;
+    const talk = input.consumeToggle('KeyE');
+    if (near && talk && mode === 'play') game.playCutscene(dialogueScene(near, near.nextTalk(), player.root));
+    if (mode === 'play') { autosave += dt; if (autosave > 20) { autosave = 0; saveGame(); } }
 
     // dynamic resolution: keep ~60 fps on weaker laptops
     perf.acc += dt; perf.n++;
@@ -257,6 +327,7 @@ async function boot() {
       camera.lookAt(0, 8, -40);
     }
     companion.update(dt, player.root, camera);
+    for (const n of npcs) n.update(dt, controller.pos);
     if (mode === 'play') story.update(controller.pos);
     dustTimer -= dt;
     if (controller.grounded && controller.horizontalSpeed > 6 && dustTimer <= 0) { dust.burst(feet, 1); dustTimer = 0.22; }

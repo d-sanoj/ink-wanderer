@@ -21,6 +21,8 @@ export class Input {
     this._mouse = new THREE.Vector2();
     this._padJumpWas = false;
     this._padSkip = false;
+    this._padWas = {};
+    this.sensitivity = 1; this.invertY = false;
     this.skipHeld = false;
     this._touch = { stickId: null, stickOrigin: new THREE.Vector2(), stick: new THREE.Vector2(), lookId: null, lookLast: new THREE.Vector2(), lookDelta: new THREE.Vector2(), run: false };
 
@@ -48,6 +50,7 @@ export class Input {
     let my = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
     this.run = k.has('ShiftLeft') || k.has('ShiftRight');
     this.look.set(this._mouse.x * c.mouseSensitivity, this._mouse.y * c.mouseSensitivity);
+    this.pad = null;
     this._mouse.set(0, 0);
 
     // ---- gamepad (standard mapping) ----
@@ -66,8 +69,9 @@ export class Input {
       this._padJumpWas = jump;
       // run: hold B / Circle, L3 or right trigger
       if (p.buttons[1]?.pressed || p.buttons[10]?.pressed || (p.buttons[7]?.value ?? 0) > 0.4) this.run = true;
-      if (p.buttons[9]?.pressed && !this._padStartWas) this.toggles.add('KeyH');
-      this._padStartWas = p.buttons[9]?.pressed;
+      const edge = (i, code) => { const b = !!p.buttons[i]?.pressed; if (b && !this._padWas[i]) this.toggles.add(code); this._padWas[i] = b; };
+      edge(9, 'Pause'); edge(8, 'KeyH'); edge(3, 'KeyE');
+      this.pad = p;
       break;
     }
 
@@ -78,6 +82,7 @@ export class Input {
     if (t.run) this.run = true;
 
     this.skipHeld = k.has('Space') || k.has('Enter') || k.has('KeyE') || this._padSkip || t.skipHeld;
+    this.look.multiplyScalar(this.sensitivity); if (this.invertY) this.look.y *= -1;
     this.move.set(mx, my);
     if (this.move.lengthSq() > 1) this.move.normalize();
   }

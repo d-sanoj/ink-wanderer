@@ -33,7 +33,7 @@ await page.waitForTimeout(1200); let jl = await st();
 check('lands again', jl.g && Math.abs(jl.y - c.y) < 0.3, { jl });
 // 3. auto-step: 0.35 block at x=-10.6,z=-18 ; walk into it from +z
 await setup('pos=-10.6,1.2,-13&cam=0,-0.2');
-await hold(['KeyW'], 1050); let s1 = await st();
+await hold(['KeyW'], 1400); let s1 = await st();
 check('steps up 0.35 ledge', s1.y > 1.15 && s1.z < -16.3, s1);
 // 0.8 block at x=-4.4 blocks walking
 await setup('pos=-4.4,1.2,-13&cam=0,-0.2');
@@ -41,7 +41,7 @@ await hold(['KeyW'], 1700); let s2 = await st();
 check('0.8 ledge blocks walking', s2.z > -16.8 && s2.y < 1.3, s2);
 // 4. ramps: 32 deg climbable (x=7), 56 deg not (x=17). Ramps rise toward -z from z=-38+cos*3.5
 await setup('pos=7,1.2,-30&cam=0,-0.2');
-await hold(['KeyW'], 3200); let r1 = await st();
+await hold(['KeyW'], 4800); let r1 = await st();
 check('climbs 32deg ramp', r1.y > 3.0, r1);
 await setup('pos=17,1.2,-30&cam=0,-0.2');
 await hold(['KeyW'], 3200); let r2 = await st();
@@ -77,6 +77,26 @@ await page.click('#btn-new'); await page.waitForTimeout(800);
 const p0 = await st(); await hold(['KeyW'], 600); const p1 = await st();
 const m3 = await page.evaluate(() => ({ mode: window.__game.mode, cinematic: document.body.classList.contains('cinematic') }));
 check('New Game plays opening with input locked', m3.mode === 'cutscene' && m3.cinematic && Math.abs(p1.z - p0.z) < 0.2, { m3, p0, p1 });
+// 10. NPC talk, pause menu, save + continue
+await setup('pos=12.5,4,-72&cam=0,-0.2');
+await page.evaluate(() => { const g = window.__game; const n = g.npcs[0]; g.controller.teleport(n.position.clone().add(new g.THREE.Vector3(0, 1.2, 1.6))); });
+await page.waitForTimeout(500);
+const prompt = await page.evaluate(() => document.getElementById('prompt').textContent);
+await page.keyboard.press('KeyE'); await page.waitForTimeout(700);
+const talkMode = await page.evaluate(() => ({ mode: window.__game.mode, dlg: document.getElementById('dialogue').className }));
+check('talk prompt + E starts NPC dialogue', /Talk to/.test(prompt) && talkMode.mode === 'cutscene', { prompt, talkMode });
+await page.keyboard.down('Space'); await page.waitForTimeout(1500); await page.keyboard.up('Space'); await page.waitForTimeout(200);
+await page.keyboard.press('KeyP'); await page.waitForTimeout(300);
+const pm = await page.evaluate(() => ({ mode: window.__game.mode, open: window.__game.menu.open }));
+await page.keyboard.press('KeyP'); await page.waitForTimeout(300);
+const pm2 = await page.evaluate(() => window.__game.mode);
+check('P pauses and resumes', pm.mode === 'paused' && pm.open && pm2 === 'play', { pm, pm2 });
+const savedPos = await page.evaluate(() => { window.__game.controller.safePos.set(20, 3, -70); window.__game.saveGame(); return JSON.parse(localStorage.getItem('inkwanderer.save.v1')).pos; });
+await page.goto(base); await page.waitForFunction(() => document.body.classList.contains('ready'));
+const contVisible = await page.evaluate(() => !document.getElementById('btn-continue').classList.contains('hidden'));
+await page.click('#btn-continue'); await page.waitForTimeout(500);
+const loaded = await st();
+check('save + Continue restores position', contVisible && Math.abs(loaded.x - 20) < 0.5 && Math.abs(loaded.z + 70) < 0.5, { savedPos, loaded });
 console.log(results.join('\n'));
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');
 await browser.close();

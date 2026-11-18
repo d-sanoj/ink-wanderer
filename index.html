@@ -14,6 +14,7 @@
     <h1>Ink&nbsp;Wanderer</h1>
     <p class="tag">a small desert, drawn by hand</p>
     <div class="menu">
+      <button id="btn-continue" class="hidden">Continue</button>
       <button id="btn-new">New Game</button>
       <button id="btn-explore" class="secondary">Free Roam</button>
     </div>
@@ -25,6 +26,26 @@
   <div id="card"><div id="card-title"></div><div id="card-sub"></div></div>
   <div id="skip">hold <b>Space</b> / <b>A</b> to skip<div id="skip-track"><div id="skip-bar"></div></div></div>
   <div id="objective"></div>
+  <div id="prompt"></div>
+  <div id="pause" class="hidden">
+    <div class="panel">
+      <h2>Paused</h2>
+      <div class="menu">
+        <button id="p-resume">Resume</button>
+        <button id="p-save" class="secondary">Save</button>
+        <button id="p-quit" class="secondary">Save &amp; quit to title</button>
+      </div>
+      <h3>Settings</h3>
+      <label>Volume <input id="s-volume" type="range" min="0" max="1" step="0.05" /></label>
+      <label>Look sensitivity <input id="s-sens" type="range" min="0.3" max="2.5" step="0.05" /></label>
+      <label><input id="s-invert" type="checkbox" /> Invert look Y</label>
+      <label><input id="s-outlines" type="checkbox" /> Ink outlines</label>
+      <label><input id="s-hatching" type="checkbox" /> Pen hatching</label>
+      <label>Difficulty <select id="s-difficulty"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+      <p id="p-msg"></p>
+      <p class="small">Esc / P / Start to resume</p>
+    </div>
+  </div>
   <div id="hint" class="hidden">
     <b>WASD</b> move &middot; <b>Shift</b> run &middot; <b>Space</b> jump &middot; <b>Mouse</b> look &middot; <b>Wheel</b> zoom<br />
     <b>F</b> fps &middot; <b>O</b> outlines &middot; <b>R</b> unstuck &middot; <b>H</b> hide this &middot; gamepad: L-stick / R-stick / A jump / B run

@@ -8,7 +8,7 @@ export class AudioManager {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const ctx = (this.ctx = new AC());
-    this.master = ctx.createGain(); this.master.gain.value = 0.8; this.master.connect(ctx.destination);
+    this.master = ctx.createGain(); this.master.gain.value = this.volume ?? 0.8; this.master.connect(ctx.destination);
 
     // wind: looping noise through a wandering band-pass
     const len = ctx.sampleRate * 4, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
@@ -31,6 +31,8 @@ export class AudioManager {
     }
     this.setMood(this.mood, 0.1);
   }
+
+  setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
 
   setMood(mood, fade = 2.5) {
     this.mood = mood;

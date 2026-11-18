@@ -38,6 +38,8 @@ const views = [
   { name: '31-gate-lantern', q: '?scene=gate&pos=-8,4.5,-88&at=19', wait: 1500 },
   { name: '32-gate-twoshot', q: '?scene=gate&pos=-8,4.5,-88&at=27', wait: 1500 },
   { name: '22-wall-carving', q: '?scene=heightWall&pos=6,1.5,-50&at=13.5', wait: 1500 },
+  { name: '40-npc-talk', q: '?play&pos=12.5,4,-74.2&cam=0,-0.2', wait: 1500, act: async (page) => { await page.keyboard.press('KeyE'); await page.waitForTimeout(9000); } },
+  { name: '41-pause', q: '?play&pos=12,4,-70&cam=0.3,-0.2', act: async (page) => { await page.keyboard.press('KeyP'); await page.waitForTimeout(400); } },
   { name: '33-end-card', q: '?scene=gate&pos=-8,4.5,-88&at=35', wait: 1500 },
 ];
 const only = process.env.ONLY?.split(',');
@@ -51,10 +53,11 @@ const errors = [];
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`[${m.type()}] ${m.text()}`); });
 page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
 for (const v of views) {
-  if (only && !only.includes(v.name)) continue;
+  if (only && !only.some((o) => v.name.startsWith(o))) continue;
   await page.goto(base + (v.q ? v.q + '&noscale' : '?noscale'));
   await page.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 60000 });
   await page.waitForTimeout(v.wait ?? 3500);
+  if (v.act) await v.act(page);
   await page.screenshot({ path: path.join(out, v.name + '.png') });
   console.log('shot', v.name);
 }
