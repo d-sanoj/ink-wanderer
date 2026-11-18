@@ -91,7 +91,7 @@ async function boot() {
       if (instant) controller.facing = yaw; else faceTarget = yaw;
     },
     playCutscene(cs, onDone) {
-      mode = 'cutscene'; scripted = null;
+      mode = 'cutscene'; scripted = null; hud.hideToast();
       if (document.pointerLockElement) document.exitPointerLock();
       cutscenes.play(cs, (skipped) => {
         mode = 'play'; scripted = null;
@@ -300,7 +300,7 @@ async function boot() {
     if (mode === 'play' && !combat.inCombat) for (const n of npcs) if (n.position.distanceTo(controller.pos) < 2.8) near = n;
     promptEl.classList.toggle('show', !!near);
     if (near) promptEl.innerHTML = `<b>E</b>Talk to ${near.name}`;
-    const talk = input.consumeToggle('KeyE');
+    const talk = !!near && input.consumeToggle('KeyE');
     if (near && talk && mode === 'play') game.playCutscene(dialogueScene(near, near.nextTalk(), player.root));
     if (mode === 'play') { autosave += dt; if (autosave > 20 && !combat.inCombat) { autosave = 0; saveGame(); } }
     if (mode === 'play') { computeMove(); combat.handleInput(moveWorld); } else { input.consumeToggle('Mouse0'); input.consumeToggle('Mouse2'); }

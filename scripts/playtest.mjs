@@ -11,7 +11,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
 async function setup(q) {
-  await page.goto(base + '?play&' + q);
+  await page.goto(base + '?play&' + q + (q.includes('enc=') ? '' : '&nocombat'));
   await page.waitForFunction(() => document.body.classList.contains('ready'));
   await page.waitForTimeout(1200);
 }
@@ -97,6 +97,42 @@ const contVisible = await page.evaluate(() => !document.getElementById('btn-cont
 await page.click('#btn-continue'); await page.waitForTimeout(500);
 const loaded = await st();
 check('save + Continue restores position', contVisible && Math.abs(loaded.x - 20) < 0.5 && Math.abs(loaded.z + 70) < 0.5, { savedPos, loaded });
+// 11. combat
+await setup('enc=skirmish&pos=-6,1,-5&cam=0,-0.2');
+await page.waitForTimeout(1500);
+const atk = await page.evaluate(async () => {
+  const g = window.__game, c = g.combat, e = c.enemies[0];
+  e.pos.set(c.controller.pos.x, e.pos.y, c.controller.pos.z - 1.6); e.state = 'stun'; e.stun = 5; g.controller.facing = Math.PI;
+  const hp0 = e.hp; return { hp0 };
+});
+await page.keyboard.press('KeyJ'); await page.waitForTimeout(700);
+const atk2 = await page.evaluate(() => Math.round(window.__game.combat.enemies[0]?.hp ?? 0));
+check('light attack damages an enemy', atk2 < atk.hp0, { ...atk, after: atk2 });
+await page.keyboard.press('KeyC'); await page.waitForTimeout(60);
+const dodge = await page.evaluate(() => { const c = window.__game.combat; return { r: c.pc.receive({ dmg: 1, from: c.controller.pos.clone().add(new window.__game.THREE.Vector3(0, 0, -1)) }), state: c.pc.state }; });
+check('dodge roll has i-frames', dodge.r === 'dodged', dodge);
+await page.waitForTimeout(900);
+const parry = await page.evaluate(async () => {
+  const g = window.__game, c = g.combat; c.pc.state = 'free';
+  const p = c.controller.pos, f = g.controller.facing;
+  return new Promise((res) => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' }));
+    setTimeout(() => {
+      const r = c.pc.receive({ dmg: 1, from: p.clone().add(new g.THREE.Vector3(Math.sin(f), 0, Math.cos(f))) });
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyQ' })); res({ r, st: c.pc.state });
+    }, 60);
+  });
+});
+check('block tapped just before a hit parries', parry.r === 'parry', parry);
+await page.evaluate(() => { const c = window.__game.combat; c.pc.state = 'free'; c.pc.invuln = 0; c.pc.hp = 1; c.hitPlayer({ dmg: 2, from: c.controller.pos.clone().add(new window.__game.THREE.Vector3(1, 0, 0)) }); });
+await page.waitForTimeout(4500);
+const resp = await page.evaluate(() => { const c = window.__game.combat; return { hp: c.pc.hp, dead: c.pc.dead, x: +c.controller.pos.x.toFixed(1), z: +c.controller.pos.z.toFixed(1), enc: c.active?.id ?? null }; });
+check('death respawns at the checkpoint with full hearts', !resp.dead && resp.hp === 6 && Math.abs(resp.x + 2) < 1 && Math.abs(resp.z) < 1, resp);
+// 12. boss intro cinematic triggers
+await setup('enc=leviathan&pos=-30,1,-72&cam=1.57,-0.2');
+await page.waitForTimeout(1500);
+const boss = await page.evaluate(() => ({ mode: window.__game.mode, boss: !!window.__game.combat.boss, cleared: window.__game.combat.progress.cleared.length }));
+check('Leviathan encounter plays its intro cinematic', boss.mode === 'cutscene' && boss.boss, boss);
 console.log(results.join('\n'));
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');
 await browser.close();

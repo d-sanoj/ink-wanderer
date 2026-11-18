@@ -21,6 +21,7 @@ export class Hud {
     this.el.toast.classList.add('show');
     this.toastTimer = seconds;
   }
+  hideToast() { this.toastTimer = 0; this.el.toast.classList.remove('show'); }
   flashFade(seconds = 0.9) {
     const f = this.el.fade;
     f.style.transition = 'none'; f.style.opacity = '1';

@@ -72,17 +72,17 @@ export function finisherScene(sys) {
   const P = sys.controller.pos.clone();
   const toP = P.clone().sub(H).setY(0).normalize();
   const side = V(toP.z, 0, -toP.x);
-  const stand = H.clone().addScaledVector(toP, 3.2); stand.y = H.y;
+  const stand = H.clone().addScaledVector(toP, 7).addScaledVector(side, 2.5); stand.y = H.y;
   const crown = () => boss.crown.getWorldPosition(new THREE.Vector3());
   const g = boss.ground;
   return {
     id: 'finisher', mood: 'ending', letterbox: true, handheld: 0.05,
     shots: [
       { dur: 2.0, type: 'dolly', from: H.clone().addScaledVector(side, 10).addScaledVector(toP, 4).setY(g + 2), to: H.clone().addScaledVector(side, 8).addScaledVector(toP, 5).setY(g + 2.6), look: H.clone().addScaledVector(toP, 2).setY(g + 1.8), fov: 46 },
-      { dur: 1.4, type: 'hold', pos: stand.clone().addScaledVector(toP, 2.4).addScaledVector(side, -1.2).setY(g + 0.8), look: crown, fov: 40, dof: { focus: 'player', aperture: 3 } },
-      { dur: 1.0, type: 'hold', pos: () => crown().addScaledVector(side, 2.6).add(V(0, 0.6, 0)), look: crown, fov: 30, shake: 0.4 },
+      { dur: 1.4, type: 'hold', pos: stand.clone().addScaledVector(toP, 3).addScaledVector(side, 2).setY(g + 0.8), look: crown, fov: 40, dof: { focus: 'player', aperture: 3 } },
+      { dur: 1.0, type: 'hold', pos: () => crown().addScaledVector(toP, 6).addScaledVector(side, 8).add(V(0, 3, 0)), look: crown, fov: 30, shake: 0.4 },
       { dur: 4.2, type: 'dolly', from: H.clone().addScaledVector(toP, 14).addScaledVector(side, 6).setY(g + 3), to: H.clone().addScaledVector(toP, 20).addScaledVector(side, 9).setY(g + 10), look: H.clone().setY(g + 2), fov: 50 },
-      { dur: 7.6, type: 'hold', pos: stand.clone().addScaledVector(side, 3.2).addScaledVector(toP, 1.5).setY(g + 1.7), look: stand.clone().setY(g + 1.2), fov: 40, dof: { focus: 'player', aperture: 3 } },
+      { dur: 7.6, type: 'hold', pos: stand.clone().addScaledVector(side, 5).addScaledVector(toP, 2.5).setY(g + 2.0), look: stand.clone().addScaledVector(toP, -2).setY(g + 1.6), fov: 42, dof: { focus: 'player', aperture: 2.5 } },
     ],
     events: [
       { t: 0, type: 'walk', to: stand, run: true },
