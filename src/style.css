@@ -68,3 +68,42 @@ body.cinematic #hint, body.cinematic #objective { opacity: 0; }
 #pause .menu { margin-top: 10px; }
 #pause label { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 6px 0; font: 16px Georgia, serif; }
 #pause .small, #p-msg { font: italic 13px Georgia, serif; opacity: .8; margin: 8px 0 0; }
+
+/* ---------------- combat HUD ---------------- */
+#combat-hud { position: fixed; left: 22px; top: 70px; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 6; }
+#combat-hud.show { opacity: 1; }
+#hearts { display: flex; gap: 5px; margin-bottom: 7px; }
+.heart { width: 26px; height: 24px; display: inline-block; background: var(--ink); clip-path: path('M13 23 L2 11 C-2 6 2 0 7 1 C10 1.5 12 4 13 6 C14 4 16 1.5 19 1 C24 0 28 6 24 11 Z'); position: relative; }
+.heart::after { content: ''; position: absolute; inset: 3px; background: #e0405a; clip-path: inherit; transform: scale(.8); transform-origin: 50% 40%; }
+.heart.half::after { background: linear-gradient(90deg, #e0405a 50%, #f6e7d2 50%); }
+.heart.empty::after { background: #f6e7d2; }
+.stam { height: 10px; border: 2px solid var(--ink); background: rgba(246,231,210,.85); width: 160px; box-shadow: 2px 2px 0 var(--ink); }
+#stamina-fill { height: 100%; background: #f2c14e; width: 100%; transition: width .08s linear; }
+#stamina-fill.low { background: #e0405a; }
+#boss-bar { position: fixed; left: 50%; bottom: 7vh; transform: translateX(-50%); width: min(720px, 80vw); opacity: 0; transition: opacity .5s; pointer-events: none; z-index: 6; }
+#boss-bar.show { opacity: 1; }
+.bb-top { display: flex; justify-content: space-between; font: 900 18px Georgia, serif; letter-spacing: .14em; text-transform: uppercase; color: #fff6e8; text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink); margin-bottom: 4px; }
+.bb { position: relative; height: 14px; border: 3px solid var(--ink); background: rgba(36,21,29,.6); box-shadow: 3px 3px 0 var(--ink); }
+#boss-fill, #boss-lag { position: absolute; left: 0; top: 0; bottom: 0; }
+#boss-lag { background: #f6e7d2; }
+#boss-fill { background: #e0405a; }
+#lock { position: fixed; left: 0; top: 0; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 3px solid #e0405a; border-radius: 50%; box-shadow: 0 0 0 2px var(--ink); display: none; pointer-events: none; z-index: 6; }
+#lock::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; background: #e0405a; border-radius: 50%; }
+#qte { position: fixed; left: 50%; top: 58%; transform: translate(-50%, -50%) scale(.9); background: var(--paper); border: 3px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); padding: 10px 18px; font: 20px Georgia, serif; opacity: 0; transition: opacity .15s, transform .15s; pointer-events: none; z-index: 8; }
+#qte.show { opacity: 1; transform: translate(-50%, -50%) scale(1); animation: qpulse .5s infinite alternate; }
+#qte b { background: var(--ink); color: var(--paper); padding: 0 6px; }
+.qbar { height: 6px; background: rgba(36,21,29,.2); margin-top: 8px; }
+#qte-fill { height: 100%; background: #e0405a; transform-origin: left; }
+@keyframes qpulse { to { transform: translate(-50%, -50%) scale(1.05); } }
+#hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(224,64,90,.55) 100%); z-index: 5; }
+#banner { position: fixed; left: 50%; top: 22%; transform: translateX(-50%) rotate(-2deg) scale(.8); text-align: center; opacity: 0; pointer-events: none; z-index: 7; transition: opacity .25s, transform .25s; }
+#banner.show { opacity: 1; transform: translateX(-50%) rotate(-2deg) scale(1); }
+#banner b { display: block; font: 900 44px Georgia, serif; letter-spacing: .12em; color: #fff6e8; text-shadow: 3px 3px 0 var(--ink), -2px -2px 0 var(--ink), 2px -2px 0 var(--ink), -2px 2px 0 var(--ink); }
+#banner span { display: inline-block; margin-top: 6px; font: italic 18px Georgia, serif; background: var(--paper); border: 2px solid var(--ink); padding: 3px 12px; box-shadow: 3px 3px 0 var(--ink); }
+#btn-atk, #btn-dodge { display: none; }
+body.touch #btn-atk, body.touch #btn-dodge { display: block; }
+#banner { top: 32%; }
+#btn-atk { right: 24px; bottom: 120px !important; }
+#btn-dodge { right: 112px; bottom: 150px !important; }
+
+body.in-combat #hint { display: none; }

@@ -68,8 +68,8 @@ export class CharacterController {
     const target = tmp.set(input.move.x, 0, input.move.y).multiplyScalar(speed);
     const accel = this.grounded ? P.accelGround : P.accelAir;
     const k = 1 - Math.exp(-accel * dt);
-    this.vel.x += (target.x - this.vel.x) * k;
-    this.vel.z += (target.z - this.vel.z) * k;
+    if (input.forceVel) { this.vel.x = input.forceVel.x; this.vel.z = input.forceVel.z; }
+    else { this.vel.x += (target.x - this.vel.x) * k; this.vel.z += (target.z - this.vel.z) * k; }
 
     // ---- jump (coyote + buffer) ----
     const canJump = this.timeSinceGrounded <= P.coyoteTime && !this.jumping && !this.steep;

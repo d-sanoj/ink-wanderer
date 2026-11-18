@@ -26,6 +26,20 @@ export const PRESETS = {
     skyTop: 0x3a3c9a, skyHorizon: 0xffab70, fog: 0xf0a088, fogDensity: 0.0058,
     lamp: 1, gain: [1.07, 0.97, 0.9], lift: [0.02, 0.0, 0.03], sat: 1.12, contrast: 1.08, vignette: 0.5,
   },
+  // boss fight: the sand rises, the sun goes red and small
+  storm: {
+    sunDir: [-0.4, 0.42, -0.6], sunColor: 0xff8a6a, sunIntensity: 2.0,
+    hemiSky: 0xa08ac0, hemiGround: 0xc87060, hemiIntensity: 1.0,
+    skyTop: 0x4a2f6a, skyHorizon: 0xe8946a, fog: 0xd89478, fogDensity: 0.0095,
+    lamp: 0, gain: [1.08, 0.94, 0.9], lift: [0.03, 0.0, 0.02], sat: 1.05, contrast: 1.12, vignette: 0.6,
+  },
+  // the fight's first breath: harsh noon, a little desaturated
+  arena: {
+    sunDir: [-0.5, 0.7, -0.4], sunColor: 0xfff0d8, sunIntensity: 2.7,
+    hemiSky: 0xc0c8e0, hemiGround: 0xf0a888, hemiIntensity: 1.2,
+    skyTop: 0x3a68c8, skyHorizon: 0xf6dcc0, fog: 0xf2cfb4, fogDensity: 0.0062,
+    lamp: 0, gain: [1.02, 1.0, 0.97], lift: [0.01, 0.0, 0.0], sat: 0.92, contrast: 1.06, vignette: 0.45,
+  },
 };
 
 const C = (h) => new THREE.Color(h);

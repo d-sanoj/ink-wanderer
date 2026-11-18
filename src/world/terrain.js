@@ -10,6 +10,7 @@ export const FLAT_ZONES = [
   [0, -34, 26, 0.0],      // ruins test course
   [-8, -118, 34, 3.5],    // walled town plateau
   [42, -20, 26, 0.0],     // watchtower ramp
+  [-44, -70, 24, 0.6],    // the Drowned Road: leviathan arena
 ];
 
 /** Terrain height at world (x, z). Pure function shared by mesh, physics and prop placement. */

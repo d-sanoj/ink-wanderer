@@ -23,6 +23,7 @@ import { inkHatchUniforms } from './render/inkMaterial.js';
 import { Save } from './core/Save.js';
 import { PauseMenu } from './ui/Menus.js';
 import { Npc, NPC_DEFS, dialogueScene } from './npc/Npc.js';
+import { CombatSystem } from './combat/CombatSystem.js';
 
 const FALL_LINES = [
   'The ground was further down than it looked.',
@@ -109,6 +110,9 @@ async function boot() {
   const story = new Story(game);
   const npcs = NPC_DEFS.map((d) => new Npc(scene, physics, d));
   const promptEl = document.getElementById('prompt');
+  const combat = new CombatSystem({ scene, game, player, controller, camera, tpc, input, audio, hud, ui, env, story, physics });
+  game.combat = combat; game.hud = hud; game.ui = ui;
+  if (params.has('nocombat') || params.has('notriggers')) combat.enabled = false;
 
   // ---- settings, save / load, pause ----
   let settings = Save.settings();
@@ -118,7 +122,7 @@ async function boot() {
     input.sensitivity = st.sensitivity; input.invertY = st.invertY;
     ink.uniforms.uShowOutlines.value = st.outlines ? 1 : 0;
     inkHatchUniforms.uHatchOn.value = st.hatching ? 1 : 0;
-    game.difficulty = st.difficulty;
+    game.difficulty = st.difficulty; combat?.setDifficulty(st.difficulty);
   };
   const saveGame = () => {
     if (mode === 'title') return;
@@ -126,7 +130,7 @@ async function boot() {
       flags: [...story.flags], pos: controller.safePos.toArray(), facing: controller.facing,
       env: env.name, objective: document.getElementById('objective').textContent,
       npcTalks: Object.fromEntries(npcs.map((n) => [n.def.id, n.talkIndex])),
-      progress: game.progress ?? null,
+      progress: combat.progress,
     });
   };
   const loadGame = (data) => {
@@ -136,7 +140,7 @@ async function boot() {
     env.set(data.env ?? 'noon', 0);
     ui.setObjective(data.objective || '');
     for (const n of npcs) n.talkIndex = data.npcTalks?.[n.def.id] ?? 0;
-    if (data.progress) game.progress = data.progress;
+    combat.applyProgress(data.progress);
     tpc.yaw = controller.facing + Math.PI; tpc.pitch = -0.2;
     tpc.snap(controller.renderFeet(1, new THREE.Vector3()));
     companion.place(p.clone().add(new THREE.Vector3(0.8, 1.2, 0)));
@@ -186,6 +190,7 @@ async function boot() {
   const newGame = () => {
     if (mode !== 'title') return;
     Save.clear();
+    combat.applyProgress(null);
     audio.start();
     hud.hideTitle();
     story.start('opening');
@@ -211,7 +216,14 @@ async function boot() {
     const [y, p, d] = params.get('cam').split(',').map(Number);
     tpc.yaw = y; tpc.pitch = p; if (d) { tpc.wantDistance = d; tpc.curDistance = d; }
   }
-  window.__game = { npcs, saveGame, loadGame, pause, resume, menu, env, decor, mergeInfo, scene, camera, controller, tpc, player, companion, physics, world, ink, input, hud, story, cutscenes, ui, audio, THREE, SPOTS, get mode() { return mode; } };
+  if (params.has('enc')) {
+    const { ENCOUNTERS } = await import('./combat/encounters.js');
+    story.flags.add('heightWall'); story.flags.add('heightWall:done');
+    for (const e of ENCOUNTERS) { if (e.id === params.get('enc')) break; combat.progress.cleared.push(e.id); }
+    combat.applyProgress(null);
+  }
+  if (params.has('diff')) combat.setDifficulty(params.get('diff'));
+  window.__game = { combat, npcs, saveGame, loadGame, pause, resume, menu, env, decor, mergeInfo, scene, camera, controller, tpc, player, companion, physics, world, ink, input, hud, story, cutscenes, ui, audio, THREE, SPOTS, get mode() { return mode; } };
 
   // ---- loop ----
   const timer = new THREE.Timer();
@@ -250,10 +262,13 @@ async function boot() {
 
   function stepPhysics(dt) {
     computeMove();
-    controller.step(dt, { move: moveWorld, run: mode === 'play' ? input.run : !!scripted?.run, jumpPressed: mode === 'play' && input.jumpPressed });
+    const co = mode !== 'title' ? combat.step(dt, moveWorld) : { forceVel: null, moveScale: 1, canJump: true, faceYaw: null };
+    if (co.moveScale !== 1) moveWorld.multiplyScalar(co.moveScale);
+    controller.step(dt, { move: moveWorld, run: mode === 'play' ? input.run && co.moveScale === 1 : !!scripted?.run, jumpPressed: mode === 'play' && input.jumpPressed && co.canJump, forceVel: co.forceVel });
     input.jumpPressed = false;
     physics.step();
-    updateFacing(dt);
+    if (co.faceYaw !== null && co.faceYaw !== undefined) { let d = co.faceYaw - controller.facing; d = Math.atan2(Math.sin(d), Math.cos(d)); controller.facing += d * (1 - Math.exp(-18 * dt)); }
+    else if (!co.forceVel) updateFacing(dt);
   }
 
   // deterministic fast-forward for screenshots of cutscene frames
@@ -282,12 +297,13 @@ async function boot() {
     if (mode === 'paused') { ink.render(scene, camera, sunDir, time); requestAnimationFrame(frame); return; }
     // talk to nearby townsfolk
     let near = null;
-    if (mode === 'play') for (const n of npcs) if (n.position.distanceTo(controller.pos) < 2.8) near = n;
+    if (mode === 'play' && !combat.inCombat) for (const n of npcs) if (n.position.distanceTo(controller.pos) < 2.8) near = n;
     promptEl.classList.toggle('show', !!near);
     if (near) promptEl.innerHTML = `<b>E</b>Talk to ${near.name}`;
     const talk = input.consumeToggle('KeyE');
     if (near && talk && mode === 'play') game.playCutscene(dialogueScene(near, near.nextTalk(), player.root));
-    if (mode === 'play') { autosave += dt; if (autosave > 20) { autosave = 0; saveGame(); } }
+    if (mode === 'play') { autosave += dt; if (autosave > 20 && !combat.inCombat) { autosave = 0; saveGame(); } }
+    if (mode === 'play') { computeMove(); combat.handleInput(moveWorld); } else { input.consumeToggle('Mouse0'); input.consumeToggle('Mouse2'); }
 
     // dynamic resolution: keep ~60 fps on weaker laptops
     perf.acc += dt; perf.n++;
@@ -302,7 +318,8 @@ async function boot() {
       if (input.zoom) { tpc.zoom(input.zoom); input.zoom = 0; }
     } else input.zoom = 0;
 
-    acc += dt;
+    const simDt = dt * combat.timeScale;
+    acc += simDt;
     let steps = 0;
     while (acc >= DT && steps < 5) {
       if (mode !== 'title') stepPhysics(DT); else physics.step();
@@ -315,7 +332,7 @@ async function boot() {
     controller.renderFeet(alpha, feet);
     player.root.position.copy(feet);
     player.root.rotation.y = controller.facing;
-    player.setAnimState(controller.animState());
+    player.setAnimState(combat.pc.animState() ?? controller.animState());
     player.update(dt, motion());
 
     // camera
@@ -326,6 +343,9 @@ async function boot() {
       camera.position.set(Math.sin(a) * 58, 20 + Math.sin(time * 0.2) * 1.5, -30 + Math.cos(a) * 58);
       camera.lookAt(0, 8, -40);
     }
+    combat.update(dt, mode);
+    if (mode !== 'title') combat.applyShake(dt, mode);
+    document.body.classList.toggle('in-combat', combat.inCombat);
     companion.update(dt, player.root, camera);
     for (const n of npcs) n.update(dt, controller.pos);
     if (mode === 'play') story.update(controller.pos);

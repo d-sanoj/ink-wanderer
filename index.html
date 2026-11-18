@@ -27,6 +27,12 @@
   <div id="skip">hold <b>Space</b> / <b>A</b> to skip<div id="skip-track"><div id="skip-bar"></div></div></div>
   <div id="objective"></div>
   <div id="prompt"></div>
+  <div id="combat-hud"><div id="hearts"></div><div class="stam"><div id="stamina-fill"></div></div></div>
+  <div id="boss-bar"><div class="bb-top"><span id="boss-name"></span><span id="boss-phase"></span></div><div class="bb"><div id="boss-lag"></div><div id="boss-fill"></div></div></div>
+  <div id="lock"></div>
+  <div id="qte"><b>E</b> / <b>Y</b> / <b>LMB</b> &mdash; strike the crown lantern!<div class="qbar"><div id="qte-fill"></div></div></div>
+  <div id="hurt"></div>
+  <div id="banner"></div>
   <div id="pause" class="hidden">
     <div class="panel">
       <h2>Paused</h2>
@@ -48,7 +54,8 @@
   </div>
   <div id="hint" class="hidden">
     <b>WASD</b> move &middot; <b>Shift</b> run &middot; <b>Space</b> jump &middot; <b>Mouse</b> look &middot; <b>Wheel</b> zoom<br />
-    <b>F</b> fps &middot; <b>O</b> outlines &middot; <b>R</b> unstuck &middot; <b>H</b> hide this &middot; gamepad: L-stick / R-stick / A jump / B run
+    <b>LMB/J</b> light &middot; <b>RMB/K</b> heavy (hold = charge) &middot; <b>C/Alt</b> dodge &middot; <b>Q</b> block/parry &middot; <b>Tab</b> lock-on &middot; <b>E</b> talk &middot; <b>P/Esc</b> pause<br />
+    <b>R</b> unstuck &middot; <b>H</b> hide &middot; pad: A jump &middot; X light &middot; Y heavy/talk &middot; B dodge &middot; LB block &middot; R3 lock &middot; RT run &middot; Start pause
   </div>
   <div id="fps" class="hidden">-- fps</div>
   <div id="toast"></div>
@@ -56,6 +63,8 @@
     <div id="stick"><div id="stick-knob"></div></div>
     <button id="btn-run">RUN</button>
     <button id="btn-jump">JUMP</button>
+    <button id="btn-atk">HIT</button>
+    <button id="btn-dodge">ROLL</button>
   </div>
   <script type="module" src="/src/main.js"></script>
 </body>

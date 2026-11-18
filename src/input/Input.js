@@ -31,11 +31,15 @@ export class Input {
       this.keys.add(e.code);
       this.toggles.add(e.code);
       if (e.code === 'Space') { this.jumpPressed = true; e.preventDefault(); }
+      if (e.code === 'Tab' || e.code === 'AltLeft') e.preventDefault();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; });
     addEventListener('mousemove', (e) => { if (this.locked) { this._mouse.x += e.movementX; this._mouse.y += e.movementY; } });
+    addEventListener('mousedown', (e) => { if (!this.locked) return; const c = 'Mouse' + e.button; this.keys.add(c); this.toggles.add(c); });
+    addEventListener('mouseup', (e) => this.keys.delete('Mouse' + e.button));
+    addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('wheel', (e) => { this.zoom += Math.sign(e.deltaY) * 0.8; }, { passive: true });
     this._setupTouch();
   }
@@ -68,9 +72,14 @@ export class Input {
       if (jump && !this._padJumpWas) this.jumpPressed = true;
       this._padJumpWas = jump;
       // run: hold B / Circle, L3 or right trigger
-      if (p.buttons[1]?.pressed || p.buttons[10]?.pressed || (p.buttons[7]?.value ?? 0) > 0.4) this.run = true;
+      if (p.buttons[10]?.pressed || (p.buttons[7]?.value ?? 0) > 0.4) this.run = true;
       const edge = (i, code) => { const b = !!p.buttons[i]?.pressed; if (b && !this._padWas[i]) this.toggles.add(code); this._padWas[i] = b; };
       edge(9, 'Pause'); edge(8, 'KeyH'); edge(3, 'KeyE');
+      edge(2, 'PadX'); edge(1, 'PadB'); edge(11, 'PadR3');
+      for (const [i, code] of [[3, 'PadY'], [4, 'PadLB']]) {
+        const b = !!p.buttons[i]?.pressed, was = this.keys.has(code);
+        if (b && !was) { this.keys.add(code); this.toggles.add(code); } else if (!b && was) this.keys.delete(code);
+      }
       this.pad = p;
       break;
     }
@@ -125,6 +134,9 @@ export class Input {
     const jb = document.getElementById('btn-jump'), rb = document.getElementById('btn-run');
     jb.addEventListener('touchstart', (e) => { this.jumpPressed = true; t.skipHeld = true; e.preventDefault(); }, { passive: false });
     jb.addEventListener('touchend', () => { t.skipHeld = false; });
+    for (const [id, code] of [['btn-atk', 'TouchAtk'], ['btn-dodge', 'TouchDodge']]) {
+      const b = document.getElementById(id); if (b) b.addEventListener('touchstart', (e) => { this.toggles.add(code); e.preventDefault(); }, { passive: false });
+    }
     rb.addEventListener('touchstart', (e) => { t.run = !t.run; rb.classList.toggle('on', t.run); e.preventDefault(); }, { passive: false });
   }
 }

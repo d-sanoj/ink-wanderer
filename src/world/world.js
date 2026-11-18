@@ -227,7 +227,7 @@ export class World {
   scatterRocks() {
     for (let i = 0; i < 45; i++) {
       const x = rand(-135, 135), z = rand(-135, 135);
-      if (Math.hypot(x, z) < 18 || Math.hypot(x, z + 34) < 28 || Math.hypot(x + 8, z + 118) < 32) continue;
+      if (Math.hypot(x, z) < 18 || Math.hypot(x, z + 34) < 28 || Math.hypot(x + 8, z + 118) < 32 || Math.hypot(x + 44, z + 70) < 27) continue;
       const s = rand(0.6, 2.6);
       const g = faceted(new THREE.DodecahedronGeometry(1, 0), 0.25);
       const m = new THREE.Mesh(g, inkMaterial({ color: rng() < 0.5 ? PAL.rock : PAL.mesaC, flat: true }));
