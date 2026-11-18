@@ -40,7 +40,7 @@ export function buildTerrain(scene, physics) {
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
-  const sandA = new THREE.Color(0xf4c3a6), sandB = new THREE.Color(0xea9e98), sandC = new THREE.Color(0xf8dcc0);
+  const sandA = new THREE.Color(0xf6b48f), sandB = new THREE.Color(0xee8f86), sandC = new THREE.Color(0xfbd2ad);
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
@@ -53,7 +53,7 @@ export function buildTerrain(scene, physics) {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, inkMaterial({ color: 0xffffff, vertexColors: true }));
+  const mesh = new THREE.Mesh(geo, inkMaterial({ color: 0xffffff, vertexColors: true, ripples: true }));
   mesh.receiveShadow = true;
   mesh.name = 'terrain';
   scene.add(mesh);

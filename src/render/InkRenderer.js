@@ -31,10 +31,10 @@ export class InkRenderer {
       uTime: { value: 0 },
       uLineScale: { value: 1 },
       uInk: { value: new THREE.Color(0x24151d) },
-      uSkyTop: { value: new THREE.Color(0x3f7fd0) },
-      uSkyHorizon: { value: new THREE.Color(0xf7e6d6) },
-      uFogColor: { value: new THREE.Color(0xf3dccb) },
-      uFogDensity: { value: 0.0062 },
+      uSkyTop: { value: new THREE.Color(0x2c6fe0) },
+      uSkyHorizon: { value: new THREE.Color(0xfbe6cf) },
+      uFogColor: { value: new THREE.Color(0xf8d9c2) },
+      uFogDensity: { value: 0.0048 },
       uShowOutlines: { value: 1 },
     };
     this.postScene = new THREE.Scene();
@@ -113,26 +113,27 @@ vec3 viewDirWorld(vec2 uv) {
 // Sky with flat colour bands, an inked sun and outlined comic clouds (in sRGB space).
 vec3 sky(vec3 dir, vec2 px) {
   float h = clamp(dir.y, 0.0, 1.0);
-  float band = floor(pow(h, 0.55) * 5.0) / 5.0;           // posterised gradient
+  float band = floor(pow(h, 0.4) * 6.0) / 6.0;           // posterised gradient
   vec3 top = toSRGB(uSkyTop), hor = toSRGB(uSkyHorizon);
-  vec3 col = mix(hor, top, smoothstep(0.0, 1.0, band * 1.15));
+  vec3 col = mix(hor, top, clamp(band * 1.35, 0.0, 1.0));
   // sun disc with ink ring
   float sd = acos(clamp(dot(dir, normalize(uSunDir)), -1.0, 1.0));
   col = mix(col, vec3(1.0, 0.97, 0.88), 1.0 - smoothstep(0.075, 0.078, sd));
   float ring = 1.0 - smoothstep(0.0, 0.004, abs(sd - 0.079));
   col = mix(col, toSRGB(uInk), ring * 0.85);
-  // clouds on a virtual plane
-  if (dir.y > 0.02) {
-    vec2 cp = dir.xz / (dir.y + 0.08) * 1.4 + vec2(uTime * 0.01, 0.0);
-    float c = fbm(cp * 0.9) + 0.25 * vnoise(cp * 5.0);
-    float t = 0.66 - 0.12 * smoothstep(0.0, 0.5, dir.y);
-    float w = fwidth(c) * 1.2;
+  // big, simple comic clouds on a virtual plane
+  if (dir.y > 0.015) {
+    vec2 cp = dir.xz / (dir.y + 0.15) * 1.3 + vec2(uTime * 0.01, 0.0);
+    float c = vnoise(cp * 1.1) * 0.6 + vnoise(cp * 2.3 + 4.0) * 0.28 + vnoise(cp * 5.0) * 0.12;
+    float t = 0.58;
+    float w = fwidth(c) * 1.3;
     float mask = smoothstep(t, t + w, c);
-    float shade = smoothstep(t + 0.12, t + 0.12 + w, c);
-    vec3 cloud = mix(vec3(0.97, 0.86, 0.84), vec3(1.0, 0.98, 0.95), shade);
-    col = mix(col, cloud, mask);
-    float edge = 1.0 - smoothstep(0.0, w * 1.6, abs(c - t));
-    col = mix(col, toSRGB(uInk), edge * 0.9 * smoothstep(0.02, 0.15, dir.y));
+    float lit = smoothstep(t + 0.07, t + 0.07 + w, vnoise((cp + vec2(0.035, 0.05)) * 1.1) * 0.6 + vnoise((cp + vec2(0.035, 0.05)) * 2.3 + 4.0) * 0.28 + vnoise((cp + vec2(0.035, 0.05)) * 5.0) * 0.12);
+    vec3 cloud = mix(vec3(0.98, 0.80, 0.80), vec3(1.0, 0.98, 0.94), lit);
+    float fade = smoothstep(0.015, 0.12, dir.y);
+    col = mix(col, cloud, mask * fade);
+    float edge = 1.0 - smoothstep(0.0, w * 1.4, abs(c - t));
+    col = mix(col, toSRGB(uInk), edge * 0.85 * fade);
   }
   return col;
 }
@@ -160,22 +161,30 @@ void main() {
     col = toSRGB(cs.rgb);
     float light = cs.a;
 
+    // ---- cool, slightly violet shadows (comic print style) ----
+    float shade = 1.0 - light;
+    col = mix(col, col * vec3(0.78, 0.72, 0.98), smoothstep(0.4, 0.8, shade) * 0.6);
+
     // ---- hatching (screen space) where the sun does not reach ----
     float s = uLineScale;
-    float n = vnoise(frag * 0.08) * 2.0;
-    float period = 5.0 * s;
-    float l1 = abs(fract((frag.x + frag.y + n) / period) - 0.5) * period;          // diagonal /
-    float l2 = abs(fract((frag.x - frag.y + n * 1.3) / (period * 1.15)) - 0.5) * period * 1.15; // other diagonal
-    float shade = 1.0 - light;
-    float w1 = smoothstep(0.45, 0.9, shade) * 0.9 * s;    // line half-width grows in darker areas
-    float w2 = smoothstep(0.82, 1.0, shade) * 0.75 * s;
-    float h1 = 1.0 - smoothstep(w1 - 0.6, w1 + 0.6, l1);
-    float h2 = 1.0 - smoothstep(w2 - 0.6, w2 + 0.6, l2);
-    // break up the hatching like real pen strokes
-    float breakup = smoothstep(0.25, 0.55, vnoise(frag * vec2(0.03, 0.11) + 5.0));
-    float hatch = max(h1 * mix(0.55, 1.0, breakup), h2 * 0.8) * (1.0 - fog);
+    float n = vnoise(frag * 0.06) * 2.5;
+    float period = 6.0 * s;
+    float l1 = abs(fract((frag.x + frag.y + n) / period) - 0.5) * period;
+    float l2 = abs(fract((frag.x - frag.y + n * 1.3) / (period * 1.2)) - 0.5) * period * 1.2;
+    float w1 = smoothstep(0.4, 0.85, shade) * 0.85 * s;
+    float w2 = smoothstep(0.9, 1.0, shade) * 0.7 * s;
+    float h1 = 1.0 - smoothstep(w1 - 0.45, w1 + 0.45, l1);
+    float h2 = 1.0 - smoothstep(w2 - 0.45, w2 + 0.45, l2);
+    float breakup = smoothstep(0.2, 0.6, vnoise(frag * vec2(0.025, 0.09) + 5.0));
+    float hatch = max(h1 * mix(0.5, 1.0, breakup), h2 * 0.85) * (1.0 - fog);
     hatch *= step(0.01, w1);
-    col = mix(col, toSRGB(uInk) * 0.9 + col * 0.25, hatch * 0.75);
+    // stipple dots in the half-tone band
+    vec2 cell = floor(frag / (4.0 * s));
+    vec2 inCell = fract(frag / (4.0 * s)) - 0.5;
+    float band = smoothstep(0.25, 0.4, shade) * (1.0 - smoothstep(0.55, 0.7, shade));
+    float dotOn = step(1.0 - band * 0.35, hash(cell)) * (1.0 - smoothstep(0.18, 0.3, length(inCell)));
+    hatch = max(hatch, dotOn * (1.0 - fog));
+    col = mix(col, toSRGB(uInk), hatch * 0.8);
 
     // ---- outlines ----
     float o = 1.5 * uLineScale;
@@ -192,7 +201,7 @@ void main() {
       lap += 1.0 / viewZ(q) - ic;
       nEdge = max(nEdge, 1.0 - dot(nc, nrm(q)));
     }
-    float dEdge = smoothstep(0.012, 0.03, abs(lap) / ic);       // silhouette / creases
+    float dEdge = smoothstep(0.02, 0.045, abs(lap) / ic);       // silhouette / creases
     float nE = smoothstep(0.18, 0.4, nEdge);
     // object silhouettes against the sky
     float edge = max(dEdge, nE * (1.0 - smoothstep(60.0, 160.0, zc) * 0.6));
@@ -216,6 +225,8 @@ void main() {
     col = mix(col, toSRGB(uInk), near * uShowOutlines);
   }
 
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(vec3(lum), col, 1.18);
   // ---- paper grain + fibres + vignette ----
   float grain = hash(floor(frag) + fract(uTime * 0.0) * 0.0) - 0.5;
   float fibre = vnoise(frag * vec2(0.02, 0.6)) - 0.5;

@@ -129,9 +129,9 @@ async function boot() {
     // camera
     if (playing) tpc.update(dt, feet);
     else { // title: slow cinematic orbit
-      const a = time * 0.05 + 2.4;
-      camera.position.set(Math.sin(a) * 34, 9 + Math.sin(time * 0.2) * 1.5, -20 + Math.cos(a) * 34);
-      camera.lookAt(0, 4, -28);
+      const a = time * 0.04 + 0.6;
+      camera.position.set(Math.sin(a) * 58, 20 + Math.sin(time * 0.2) * 1.5, -30 + Math.cos(a) * 58);
+      camera.lookAt(0, 8, -40);
     }
 
     // shadow camera follows the player
