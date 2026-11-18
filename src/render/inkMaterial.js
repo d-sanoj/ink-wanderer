@@ -71,7 +71,7 @@ export function patchInk(m, { ripples = false } = {}) {
         float aa = fwidth(ph) * 1.2;
         float line = 1.0 - smoothstep(0.035, 0.035 + aa, d);
         float dash = smoothstep(0.62, 0.7, inkNoise(w * vec2(0.35, 0.12) + 3.0));
-        float fade = 1.0 - smoothstep(18.0, 45.0, dist);
+        float fade = (1.0 - smoothstep(10.0, 26.0, dist)) * (1.0 - smoothstep(0.12, 0.3, aa));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.05, 0.06), line * dash * fade * 0.75);
       }
       #endif`)

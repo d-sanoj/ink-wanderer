@@ -4,15 +4,21 @@ import { Physics } from './core/physics.js';
 import { InkRenderer } from './render/InkRenderer.js';
 import { inkUniforms } from './render/inkMaterial.js';
 import { World } from './world/world.js';
+import { buildSetpieces, updateSetpieces, SPOTS } from './world/setpieces.js';
 import { Player } from './player/Player.js';
+import { Companion } from './player/Companion.js';
 import { CharacterController } from './player/CharacterController.js';
 import { ThirdPersonCamera } from './camera/ThirdPersonCamera.js';
 import { Input } from './input/Input.js';
 import { Hud } from './ui/Hud.js';
+import { CutsceneUI } from './cutscene/CutsceneUI.js';
+import { CutscenePlayer } from './cutscene/CutscenePlayer.js';
+import { Story } from './story/Story.js';
+import { AudioManager } from './audio/AudioManager.js';
 
 const FALL_LINES = [
   'The ground was further down than it looked.',
-  'Sand breaks nothing. Rock, however…',
+  'Sand breaks nothing. Rock, however\u2026',
   'Let\u2019s try that from somewhere lower.',
 ];
 
@@ -37,17 +43,61 @@ async function boot() {
   scene.add(new THREE.HemisphereLight(0xbcd3f0, 0xf0b090, 1.25));
 
   const world = new World(scene, physics);
+  const setpieces = buildSetpieces(world);
   const player = new Player(scene);
+  const companion = new Companion(scene);
   const controller = new CharacterController(physics, world.spawn);
   const tpc = new ThirdPersonCamera(camera, physics);
   tpc.excludeCollider = controller.collider;
   const input = new Input(canvas);
   const hud = new Hud();
+  const audio = new AudioManager();
+  const ui = new CutsceneUI();
+  companion.place(world.spawn.clone().add(new THREE.Vector3(0.8, 1, 0)));
+
+  // ---- game state: 'title' | 'cutscene' | 'play' ----
+  let mode = 'title';
+  let scripted = null;     // { to: Vector3, run } scripted walk target during cutscenes
+  let faceTarget = null;   // yaw target for scripted facing
+
+  const game = {
+    placePlayer(p, yaw) {
+      controller.teleport(p.clone());
+      if (yaw !== undefined) controller.facing = yaw;
+      controller.safePos.copy(p);
+    },
+    scriptWalk(to, run, instant) {
+      if (instant) { controller.teleport(new THREE.Vector3(to.x, controller.pos.y + 0.5, to.z)); scripted = null; return; }
+      scripted = { to: to.clone(), run: !!run };
+    },
+    facePlayer(at, instant) {
+      const yaw = Math.atan2(at.x - controller.pos.x, at.z - controller.pos.z);
+      if (instant) controller.facing = yaw; else faceTarget = yaw;
+    },
+    playCutscene(cs, onDone) {
+      mode = 'cutscene'; scripted = null;
+      if (document.pointerLockElement) document.exitPointerLock();
+      cutscenes.play(cs, (skipped) => {
+        mode = 'play'; scripted = null;
+        // hand the camera back behind the player, facing where the player faces
+        tpc.yaw = controller.facing + Math.PI; tpc.pitch = -0.2;
+        tpc.snap(controller.renderFeet(1, new THREE.Vector3()));
+        input.requestLock();
+        onDone?.(skipped);
+      });
+    },
+    get mode() { return mode; },
+  };
+  const cutscenes = new CutscenePlayer({ camera, ui, audio, input, game, actors: { player, companion } });
+  game.cutscenes = cutscenes;
+  const story = new Story(game);
 
   controller.events.onFatalFall = () => {
     hud.flashFade(1.0);
     hud.toast(FALL_LINES[Math.floor(Math.random() * FALL_LINES.length)], 3);
+    audio.cue('thud');
   };
+  controller.events.onLand = (h) => { if (h > 2.5) audio.cue('land'); };
 
   // ---- resize ----
   const resize = () => {
@@ -56,24 +106,35 @@ async function boot() {
   };
   addEventListener('resize', resize); resize();
 
-  // ---- title / start ----
-  let playing = false;
-  const start = () => {
-    if (!playing) { playing = true; hud.hideTitle(); tpc.yaw = 0; tpc.pitch = -0.22; }
-    input.requestLock();
+  // ---- title screen ----
+  const newGame = () => {
+    if (mode !== 'title') return;
+    audio.start();
+    hud.hideTitle();
+    story.start('opening');
   };
-  canvas.addEventListener('click', start);
-  document.getElementById('title').addEventListener('click', start);
-  addEventListener('keydown', (e) => { if (!playing && (e.code === 'Enter' || e.code === 'Space')) start(); });
+  const freeRoam = () => {
+    if (mode !== 'title') return;
+    audio.start(); hud.hideTitle(); story.flags.add('opening'); story.flags.add('opening:done');
+    mode = 'play'; tpc.yaw = 0; tpc.pitch = -0.22; input.requestLock();
+    ui.setObjective('Walk home to Sefra. Follow the old colonnade.');
+  };
+  document.getElementById('btn-new').addEventListener('click', (e) => { e.stopPropagation(); newGame(); });
+  document.getElementById('btn-explore').addEventListener('click', (e) => { e.stopPropagation(); freeRoam(); });
+  canvas.addEventListener('click', () => { if (mode === 'play') input.requestLock(); });
+  addEventListener('keydown', (e) => { if (mode === 'title' && e.code === 'Enter') newGame(); });
 
-  // ---- debug / screenshot hooks (?play, ?pos=x,y,z, ?cam=yaw,pitch,dist) ----
-  if (params.has('play')) { playing = true; hud.hideTitle(); }
+  // ---- debug / screenshot hooks ----
+  //   ?play               skip title, free roam      ?pos=x,y,z  ?cam=yaw,pitch,dist
+  //   ?scene=opening&at=12  start a cutscene (optionally fast-forward to t=12s)
+  if (params.has('play')) { mode = 'play'; hud.hideTitle(); story.flags.add('opening'); story.flags.add('opening:done'); }
+  if (params.has('notriggers')) story.volumes.length = 0;
   if (params.has('pos')) { const [x, y, z] = params.get('pos').split(',').map(Number); controller.teleport(new THREE.Vector3(x, y, z)); }
   if (params.has('cam')) {
     const [y, p, d] = params.get('cam').split(',').map(Number);
     tpc.yaw = y; tpc.pitch = p; if (d) { tpc.wantDistance = d; tpc.curDistance = d; }
   }
-  window.__game = { scene, camera, controller, tpc, player, physics, world, ink, input, hud, THREE, get playing() { return playing; } };
+  window.__game = { scene, camera, controller, tpc, player, companion, physics, world, ink, input, hud, story, cutscenes, ui, audio, THREE, SPOTS, get mode() { return mode; } };
 
   // ---- loop ----
   const timer = new THREE.Timer();
@@ -84,6 +145,52 @@ async function boot() {
   const DT = CONFIG.physics.fixedDt;
   tpc.snap(controller.renderFeet(1, feet));
 
+  function motion() { return { speed: controller.horizontalSpeed, vy: controller.vel.y, grounded: controller.grounded }; }
+
+  function computeMove() {
+    moveWorld.set(0, 0);
+    if (mode === 'play') {
+      tpc.groundBasis(fwd, right);
+      const mv = input.move;
+      moveWorld.set(right.x * mv.x + fwd.x * mv.y, right.z * mv.x + fwd.z * mv.y);
+    } else if (mode === 'cutscene' && scripted) {
+      const dx = scripted.to.x - controller.pos.x, dz = scripted.to.z - controller.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.25) scripted = null; else moveWorld.set(dx / d, dz / d).multiplyScalar(Math.min(1, d / 0.8) * 0.75);
+    }
+  }
+
+  function updateFacing(dt) {
+    let target = null, rate = CONFIG.player.turnSpeed;
+    if (moveWorld.lengthSq() > 0.01 && controller.respawning <= 0) { target = Math.atan2(moveWorld.x, moveWorld.y); if (mode === 'play') faceTarget = null; }
+    else if (faceTarget !== null) { target = faceTarget; rate *= 0.35; }
+    if (target === null) return;
+    let d = target - controller.facing;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    controller.facing += d * (1 - Math.exp(-rate * dt));
+  }
+
+  function stepPhysics(dt) {
+    computeMove();
+    controller.step(dt, { move: moveWorld, run: mode === 'play' ? input.run : !!scripted?.run, jumpPressed: mode === 'play' && input.jumpPressed });
+    input.jumpPressed = false;
+    physics.step();
+    updateFacing(dt);
+  }
+
+  // deterministic fast-forward for screenshots of cutscene frames
+  if (params.has('scene')) {
+    hud.hideTitle();
+    story.flags.add('opening');
+    story.start(params.get('scene'));
+    const at = Number(params.get('at') ?? 0);
+    for (let t = 0; t < at; t += DT) {
+      stepPhysics(DT); physics.syncMeshes(1);
+      controller.renderFeet(1, feet); player.root.position.copy(feet); player.root.rotation.y = controller.facing;
+      player.update(DT, motion()); cutscenes.update(DT); companion.update(DT, player.root, camera); ui.update(DT);
+    }
+  }
+
   function frame() {
     timer.update();
     const dt = Math.min(timer.getDelta(), 0.1);
@@ -93,53 +200,47 @@ async function boot() {
     if (input.consumeToggle('KeyH')) hud.toggleHint();
     if (input.consumeToggle('KeyO')) ink.uniforms.uShowOutlines.value ^= 1;
 
-    if (playing) {
+    if (mode === 'play') {
       tpc.rotate(input.look.x, input.look.y);
       if (input.zoom) { tpc.zoom(input.zoom); input.zoom = 0; }
-    }
-    tpc.groundBasis(fwd, right);
-    const mv = playing ? input.move : new THREE.Vector2();
-    moveWorld.set(right.x * mv.x + fwd.x * mv.y, right.z * mv.x + fwd.z * mv.y);
+    } else input.zoom = 0;
 
     acc += dt;
     let steps = 0;
     while (acc >= DT && steps < 5) {
-      controller.step(DT, { move: moveWorld, run: input.run, jumpPressed: playing && input.jumpPressed });
-      input.jumpPressed = false;
-      physics.step();
+      if (mode !== 'title') stepPhysics(DT); else physics.step();
       acc -= DT; steps++;
     }
     if (steps === 5) acc = 0;
     const alpha = acc / DT;
     physics.syncMeshes(alpha);
 
-    // player visuals: position, facing toward movement, animation state
     controller.renderFeet(alpha, feet);
     player.root.position.copy(feet);
-    if (moveWorld.lengthSq() > 0.01 && controller.respawning <= 0) {
-      const targetYaw = Math.atan2(moveWorld.x, moveWorld.y);
-      let d = targetYaw - controller.facing;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      controller.facing += d * (1 - Math.exp(-CONFIG.player.turnSpeed * dt));
-    }
     player.root.rotation.y = controller.facing;
     player.setAnimState(controller.animState());
-    player.update(dt, { speed: controller.horizontalSpeed, vy: controller.vel.y, grounded: controller.grounded });
+    player.update(dt, motion());
 
     // camera
-    if (playing) tpc.update(dt, feet);
+    if (mode === 'play') tpc.update(dt, feet);
+    else if (mode === 'cutscene') cutscenes.update(dt);
     else { // title: slow cinematic orbit
       const a = time * 0.04 + 0.6;
       camera.position.set(Math.sin(a) * 58, 20 + Math.sin(time * 0.2) * 1.5, -30 + Math.cos(a) * 58);
       camera.lookAt(0, 8, -40);
     }
+    companion.update(dt, player.root, camera);
+    if (mode === 'play') story.update(controller.pos);
 
-    // shadow camera follows the player
-    sun.target.position.copy(feet);
-    sun.position.copy(feet).addScaledVector(sunDir, 150);
+    // shadow camera follows the player, or the camera during title/cutscenes
+    const focus = mode === 'play' ? feet : camera.position;
+    sun.target.position.copy(focus);
+    sun.position.copy(focus).addScaledVector(sunDir, 150);
 
     world.update(time);
-    hud.update(dt);
+    updateSetpieces(setpieces, dt, time, camera);
+    hud.update(dt); ui.update(dt);
+    audio.update(dt, time);
     ink.render(scene, camera, sunDir, time);
     requestAnimationFrame(frame);
   }

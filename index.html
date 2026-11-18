@@ -13,8 +13,18 @@
   <div id="title">
     <h1>Ink&nbsp;Wanderer</h1>
     <p class="tag">a small desert, drawn by hand</p>
-    <p id="title-sub">click to begin</p>
+    <div class="menu">
+      <button id="btn-new">New Game</button>
+      <button id="btn-explore" class="secondary">Free Roam</button>
+    </div>
+    <p id="title-sub">Enter to begin &middot; best with a mouse or gamepad</p>
   </div>
+  <div id="lb-top" class="lb"></div><div id="lb-bottom" class="lb"></div>
+  <div id="caption"></div>
+  <div id="dialogue"><div id="dlg-speaker"></div><div id="dlg-text"></div></div>
+  <div id="card"><div id="card-title"></div><div id="card-sub"></div></div>
+  <div id="skip">hold <b>Space</b> / <b>A</b> to skip<div id="skip-track"><div id="skip-bar"></div></div></div>
+  <div id="objective"></div>
   <div id="hint" class="hidden">
     <b>WASD</b> move &middot; <b>Shift</b> run &middot; <b>Space</b> jump &middot; <b>Mouse</b> look &middot; <b>Wheel</b> zoom<br />
     <b>F</b> fps &middot; <b>O</b> outlines &middot; <b>H</b> hide this &middot; gamepad: L-stick / R-stick / A jump / B run

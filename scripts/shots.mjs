@@ -25,6 +25,18 @@ const views = [
   { name: '04-tower', q: '?play&pos=63,15.2,-20&cam=1.9,-0.2,8' },
   { name: '05-town', q: '?play&pos=-6,4.8,-80&cam=0,-0.08,6' },
   { name: '06-mushrooms', q: '?play&pos=-30,3,8&cam=-2.2,-0.12,7' },
+  { name: '10-opening-sweep', q: '?scene=opening&at=5', wait: 1500 },
+  { name: '11-opening-spire', q: '?scene=opening&at=12', wait: 1500 },
+  { name: '12-opening-wreck', q: '?scene=opening&at=19', wait: 1500 },
+  { name: '13-opening-moth', q: '?scene=opening&at=33', wait: 1500 },
+  { name: '14-opening-shoulder', q: '?scene=opening&at=50', wait: 1500 },
+  { name: '20-wall', q: '?scene=heightWall&pos=6,1.5,-50&at=11', wait: 1500 },
+  { name: '21-wall-twoshot', q: '?scene=heightWall&pos=6,1.5,-50&at=19', wait: 1500 },
+  { name: '30-gate', q: '?scene=gate&pos=-8,4.5,-88&at=4', wait: 1500 },
+  { name: '31-gate-lantern', q: '?scene=gate&pos=-8,4.5,-88&at=19', wait: 1500 },
+  { name: '32-gate-twoshot', q: '?scene=gate&pos=-8,4.5,-88&at=27', wait: 1500 },
+  { name: '22-wall-carving', q: '?scene=heightWall&pos=6,1.5,-50&at=13.5', wait: 1500 },
+  { name: '33-end-card', q: '?scene=gate&pos=-8,4.5,-88&at=35', wait: 1500 },
 ];
 const only = process.env.ONLY?.split(',');
 

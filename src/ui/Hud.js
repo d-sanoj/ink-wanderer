@@ -13,6 +13,7 @@ export class Hud {
     this.toastTimer = 0;
   }
   hideTitle() { this.el.title.classList.add('hidden'); this.el.hint.classList.remove('hidden'); }
+  get titleVisible() { return !this.el.title.classList.contains('hidden'); }
   toggleHint() { this.el.hint.classList.toggle('hidden'); }
   toggleFps() { this.fpsVisible = !this.fpsVisible; this.el.fps.classList.toggle('hidden', !this.fpsVisible); }
   toast(text, seconds = 2.5) {

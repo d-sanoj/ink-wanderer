@@ -210,7 +210,7 @@ export class World {
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 8), inkMaterial({ color: PAL.dome }));
     bulb.position.set(cx + 2, base + 27.5, cz - 4); this.add(bulb);
     const tip = new THREE.Mesh(new THREE.ConeGeometry(0.6, 4, 8), inkMaterial({ color: PAL.roof }));
-    tip.position.set(cx + 2, base + 31.5, cz - 4); this.add(tip);
+    tip.position.set(cx + 2, base + 35.8, cz - 4); this.add(tip);
   }
 
   scatterRocks() {

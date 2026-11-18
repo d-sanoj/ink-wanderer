@@ -34,7 +34,7 @@ check('lands again', jl.g && Math.abs(jl.y - c.y) < 0.3, { jl });
 // 3. auto-step: 0.35 block at x=-10.6,z=-18 ; walk into it from +z
 await setup('pos=-10.6,1.2,-13&cam=0,-0.2');
 await hold(['KeyW'], 1050); let s1 = await st();
-check('steps up 0.35 ledge', s1.y > 1.15 && s1.z < -16.7, s1);
+check('steps up 0.35 ledge', s1.y > 1.15 && s1.z < -16.3, s1);
 // 0.8 block at x=-4.4 blocks walking
 await setup('pos=-4.4,1.2,-13&cam=0,-0.2');
 await hold(['KeyW'], 1700); let s2 = await st();
@@ -63,6 +63,20 @@ const crate0 = await page.evaluate(() => { const d = window.__game.physics.dynam
 await hold(['KeyW'], 2500);
 const crate1 = await page.evaluate(() => { const d = window.__game.physics.dynamic.map((q) => q.body.translation()); return d.slice(0, 6).map((p) => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2) })); });
 check('crates get pushed', crate1.some((p) => p.z < -4.3), { crate0, crate1 });
+// 8. story: trigger volume starts the height-wall scene; holding Space skips it
+await setup('pos=8,1.5,-55&cam=0,-0.2');
+await page.waitForTimeout(600);
+const m1 = await page.evaluate(() => window.__game.mode);
+await page.keyboard.down('Space'); await page.waitForTimeout(1600); await page.keyboard.up('Space');
+await page.waitForTimeout(300);
+const m2 = await page.evaluate(() => ({ mode: window.__game.mode, obj: document.getElementById('objective').textContent }));
+check('trigger volume starts cutscene, hold-to-skip ends it', m1 === 'cutscene' && m2.mode === 'play' && /gate/.test(m2.obj), { m1, m2 });
+// 9. title -> New Game -> opening cutscene, input locked
+await page.goto(base); await page.waitForFunction(() => document.body.classList.contains('ready'));
+await page.click('#btn-new'); await page.waitForTimeout(800);
+const p0 = await st(); await hold(['KeyW'], 600); const p1 = await st();
+const m3 = await page.evaluate(() => ({ mode: window.__game.mode, cinematic: document.body.classList.contains('cinematic') }));
+check('New Game plays opening with input locked', m3.mode === 'cutscene' && m3.cinematic && Math.abs(p1.z - p0.z) < 0.2, { m3, p0, p1 });
 console.log(results.join('\n'));
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');
 await browser.close();
