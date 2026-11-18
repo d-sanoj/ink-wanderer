@@ -287,6 +287,11 @@ export class CombatSystem {
   }
 
   // ------------------------------------------------------------ encounters
+  /** Objective hint when the gate is still blocked. */
+  gateHint() {
+    if (!this.progress.cleared.includes('warden')) return 'The Glass Warden guards the post road at the toll stones, east of the camp.';
+    return 'Take the Drowned Road west of the camp. Something vast moves under the sand.';
+  }
   nextEncounter() {
     return ENCOUNTERS.find((e) => !this.progress.cleared.includes(e.id) && (!e.requires || this.story.flags.has(e.requires)));
   }
@@ -294,9 +299,12 @@ export class CombatSystem {
     if (!this.enabled || this.game.cutscenes.playing) return;
     const p = this.playerPos;
     if (!this.active) {
-      const e = this.nextEncounter();
-      if (!e || !this.story.flags.has('opening:done')) return;
-      if (Math.hypot(p.x - e.center[0], p.z - e.center[1]) < e.trigger) this.startEncounter(e);
+      if (!this.story.flags.has('opening:done')) return;
+      // any unlocked encounter you walk into starts (skipping one never soft-locks the route)
+      for (const e of ENCOUNTERS) {
+        if (this.progress.cleared.includes(e.id) || (e.requires && !this.story.flags.has(e.requires))) continue;
+        if (Math.hypot(p.x - e.center[0], p.z - e.center[1]) < e.trigger) { this.startEncounter(e); break; }
+      }
       return;
     }
     const e = this.active;

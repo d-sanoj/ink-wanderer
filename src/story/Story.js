@@ -28,7 +28,7 @@ export class Story {
       if (v.requires && !this.flags.has(v.requires)) continue;
       if (!v.box.containsPoint(playerPos)) { v._in = false; continue; }
       if (v.needs && !this.flags.has(v.needs) && this.game.combat?.enabled) {
-        if (!v._in) { v._in = true; this.game.hud?.toast(v.blocked, 4); }
+        if (!v._in) { v._in = true; this.game.hud?.toast(v.blocked, 4); this.game.ui?.setObjective(this.game.combat.gateHint()); }
         continue;
       }
       this.start(v.id); break;
