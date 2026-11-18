@@ -1,0 +1,67 @@
+import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+import { fbm2, smoothstep, valueNoise2 } from '../core/noise.js';
+import { inkMaterial } from '../render/inkMaterial.js';
+
+const S = CONFIG.world.seed;
+// Areas kept flat so we can place things on them: [x, z, radius, height]
+export const FLAT_ZONES = [
+  [0, 0, 22, 0.0],        // spawn / courtyard
+  [0, -34, 26, 0.0],      // ruins test course
+  [-8, -118, 34, 3.5],    // walled town plateau
+  [42, -20, 26, 0.0],     // watchtower ramp
+];
+
+/** Terrain height at world (x, z). Pure function shared by mesh, physics and prop placement. */
+export function heightAt(x, z) {
+  const warp = fbm2(x * 0.008, z * 0.008, 3, S) * 6.0;
+  // long wind-swept dune ridges with a sharp crest on one side
+  const ph = (x * 0.62 + z * 0.78) * 0.045 + warp;
+  const fr = ph - Math.floor(ph);
+  const crest = fr < 0.7 ? smoothstep(0, 0.7, fr) : 1 - smoothstep(0.7, 1.0, fr);
+  let h = crest * 5.0 * (0.4 + 0.8 * fbm2(x * 0.012 + 40, z * 0.012, 3, S + 1));
+  h += (fbm2(x * 0.02, z * 0.02, 4, S + 2) - 0.5) * 4.0;
+  h += (valueNoise2(x * 0.15, z * 0.15, S + 3) - 0.5) * 0.25;
+
+  for (const [cx, cz, r, fh] of FLAT_ZONES) {
+    const d = Math.hypot(x - cx, z - cz);
+    const k = smoothstep(r * 0.6, r * 1.25, d);
+    h = fh + (h - fh) * k;
+  }
+  // rising dunes near the edge keep the player in
+  const e = Math.max(Math.abs(x), Math.abs(z));
+  h += smoothstep(115, 150, e) * 22;
+  return h;
+}
+
+export function buildTerrain(scene, physics) {
+  const { size, segments } = CONFIG.world;
+  const geo = new THREE.PlaneGeometry(size, size, segments, segments);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const sandA = new THREE.Color(0xf4c3a6), sandB = new THREE.Color(0xea9e98), sandC = new THREE.Color(0xf8dcc0);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    const y = heightAt(x, z);
+    pos.setY(i, y);
+    // colour: big posterised patches of peach / pink / pale sand
+    const n = fbm2(x * 0.02 + 9, z * 0.02, 3, S + 7);
+    if (n < 0.42) c.copy(sandB); else if (n < 0.62) c.copy(sandA); else c.copy(sandC);
+    colors.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, inkMaterial({ color: 0xffffff, vertexColors: true }));
+  mesh.receiveShadow = true;
+  mesh.name = 'terrain';
+  scene.add(mesh);
+  physics.addTrimeshFromMesh(mesh);
+
+  // Invisible boundary walls
+  for (const [x, z, hx, hz] of [[0, 150, 150, 1], [0, -150, 150, 1], [150, 0, 1, 150], [-150, 0, 1, 150]]) {
+    physics.addBox(new THREE.Vector3(x, 30, z), { x: hx, y: 60, z: hz });
+  }
+  return mesh;
+}

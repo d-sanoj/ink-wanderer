@@ -1,0 +1,25 @@
+:root { --ink: #24151d; --paper: #f7ead9; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); font-family: Georgia, 'Times New Roman', serif; color: var(--ink); }
+canvas#game { display: block; width: 100vw; height: 100vh; touch-action: none; }
+.hidden { display: none !important; }
+#title { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; user-select: none; }
+#title h1 { font-size: clamp(42px, 9vw, 118px); margin: 0; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 900;
+  color: var(--paper); -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; text-shadow: 6px 6px 0 var(--ink); transform: rotate(-2deg); }
+#title .tag { margin: 10px 0 0; font-style: italic; font-size: 20px; background: var(--paper); padding: 2px 12px; border: 2px solid var(--ink); }
+#title-sub { margin-top: 28px; font-size: 15px; letter-spacing: 0.3em; text-transform: uppercase; background: var(--ink); color: var(--paper); padding: 6px 14px; animation: blink 1.6s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0.55; } }
+#hint { position: fixed; left: 14px; bottom: 14px; font-size: 13px; line-height: 1.6; background: rgba(247, 234, 217, 0.88); border: 2px solid var(--ink); padding: 6px 10px; box-shadow: 3px 3px 0 var(--ink); }
+#fps { position: fixed; right: 12px; top: 10px; font: 13px monospace; background: var(--paper); border: 2px solid var(--ink); padding: 2px 6px; }
+#toast { position: fixed; left: 50%; top: 22%; transform: translateX(-50%) rotate(-1deg); font-size: 26px; font-style: italic; background: var(--paper); border: 3px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); padding: 10px 20px; opacity: 0; transition: opacity 0.4s; pointer-events: none; text-align: center; }
+#toast.show { opacity: 1; }
+#fade { position: fixed; inset: 0; background: var(--ink); opacity: 0; pointer-events: none; }
+#touch-ui { display: none; }
+body.touch #touch-ui { display: block; }
+body.touch #hint { display: none; }
+#stick { position: fixed; width: 110px; height: 110px; margin: -55px 0 0 -55px; border: 3px solid var(--ink); border-radius: 50%; display: none; pointer-events: none; background: rgba(247,234,217,0.3); }
+#stick-knob { position: absolute; left: 30px; top: 30px; width: 44px; height: 44px; border-radius: 50%; background: var(--ink); }
+#touch-ui button { position: fixed; bottom: 26px; width: 78px; height: 78px; border-radius: 50%; border: 3px solid var(--ink); background: var(--paper); font: bold 13px Georgia, serif; color: var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+#btn-jump { right: 24px; }
+#btn-run { right: 116px; bottom: 60px !important; }
+#btn-run.on { background: var(--ink); color: var(--paper); }

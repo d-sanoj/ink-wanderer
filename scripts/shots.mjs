@@ -1,0 +1,52 @@
+// Headless screenshots with WebGL via SwiftShader. Usage:
+//   npm run preview &  then  node scripts/shots.mjs [baseUrl] [outDir]
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const base = process.argv[2] ?? 'http://localhost:4173/';
+const out = process.argv[3] ?? 'shots';
+fs.mkdirSync(out, { recursive: true });
+
+function findChrome() {
+  const root = path.join(os.homedir(), '.cache/ms-playwright');
+  for (const d of fs.existsSync(root) ? fs.readdirSync(root).sort().reverse() : []) {
+    const p = path.join(root, d, 'chrome-linux64/chrome');
+    if (d.startsWith('chromium-') && fs.existsSync(p)) return p;
+  }
+  return undefined;
+}
+
+const views = [
+  { name: '01-title', q: '' , wait: 2500 },
+  { name: '02-spawn', q: '?play&cam=3.4,-0.22,7' },
+  { name: '03-ruins', q: '?play&pos=-2,1.2,-24&cam=0.5,-0.3,9' },
+  { name: '04-tower', q: '?play&pos=63,15.2,-20&cam=1.9,-0.2,8' },
+  { name: '05-town', q: '?play&pos=-6,4.8,-80&cam=0,-0.08,6' },
+  { name: '06-mushrooms', q: '?play&pos=-30,3,8&cam=-2.2,-0.12,7' },
+];
+const only = process.env.ONLY?.split(',');
+
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME ?? findChrome(),
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+});
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const errors = [];
+page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`[${m.type()}] ${m.text()}`); });
+page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
+for (const v of views) {
+  if (only && !only.includes(v.name)) continue;
+  await page.goto(base + v.q);
+  await page.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 60000 });
+  await page.waitForTimeout(v.wait ?? 3500);
+  await page.screenshot({ path: path.join(out, v.name + '.png') });
+  console.log('shot', v.name);
+}
+if (process.env.FPS) {
+  const fps = await page.evaluate(() => new Promise((res) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 3000) requestAnimationFrame(f); else res(n / 3); }; requestAnimationFrame(f); }));
+  console.log('headless fps (software GL):', fps.toFixed(1));
+}
+console.log(errors.length ? 'CONSOLE:\n' + errors.join('\n') : 'console: clean');
+await browser.close();
