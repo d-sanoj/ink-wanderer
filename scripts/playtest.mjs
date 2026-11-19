@@ -63,20 +63,20 @@ const crate0 = await page.evaluate(() => { const d = window.__game.physics.dynam
 await hold(['KeyW'], 2500);
 const crate1 = await page.evaluate(() => { const d = window.__game.physics.dynamic.map((q) => q.body.translation()); return d.slice(0, 6).map((p) => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2) })); });
 check('crates get pushed', crate1.some((p) => p.z < -4.3), { crate0, crate1 });
-// 8. story: trigger volume starts the height-wall scene; holding Space skips it
+// 8. progression volume (no story): passing the carved wall sets a flag + objective, no cutscene
 await setup('pos=8,1.5,-55&cam=0,-0.2');
 await page.waitForTimeout(600);
-const m1 = await page.evaluate(() => window.__game.mode);
-await page.keyboard.down('Space'); await page.waitForTimeout(1600); await page.keyboard.up('Space');
-await page.waitForTimeout(300);
-const m2 = await page.evaluate(() => ({ mode: window.__game.mode, obj: document.getElementById('objective').textContent }));
-check('trigger volume starts cutscene, hold-to-skip ends it', m1 === 'cutscene' && m2.mode === 'play' && /gate/.test(m2.obj), { m1, m2 });
-// 9. title -> New Game -> opening cutscene, input locked
+const m2 = await page.evaluate(() => ({ mode: window.__game.mode, flag: window.__game.story.flags.has('heightWall:done'), obj: document.getElementById('objective').textContent }));
+check('wall volume sets progress flag without a cutscene', m2.mode === 'play' && m2.flag && /ruins/i.test(m2.obj), m2);
+// 9. title -> New Game -> straight into play (story removed), player can move
 await page.goto(base); await page.waitForFunction(() => document.body.classList.contains('ready'));
 await page.click('#btn-new'); await page.waitForTimeout(800);
-const p0 = await st(); await hold(['KeyW'], 600); const p1 = await st();
+const p0 = await st(); await hold(['KeyW'], 800); const p1 = await st();
 const m3 = await page.evaluate(() => ({ mode: window.__game.mode, cinematic: document.body.classList.contains('cinematic') }));
-check('New Game plays opening with input locked', m3.mode === 'cutscene' && m3.cinematic && Math.abs(p1.z - p0.z) < 0.2, { m3, p0, p1 });
+check('New Game starts in play (no opening cutscene)', m3.mode === 'play' && !m3.cinematic && Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.5, { m3, p0, p1 });
+// 9b. character models loaded (no placeholders)
+const models = await page.evaluate(() => { const g = window.__game; return { player: !!g.player.rig, npcs: g.npcs.map((n) => !!n.anim), boss: g.combat.constructor.name }; });
+check('player and NPC models loaded', models.player && models.npcs.every(Boolean), models);
 // 10. NPC talk, pause menu, save + continue
 await setup('pos=12.5,4,-72&cam=0,-0.2');
 await page.evaluate(() => { const g = window.__game; const n = g.npcs[0]; g.controller.teleport(n.position.clone().add(new g.THREE.Vector3(0, 1.2, 1.6))); });

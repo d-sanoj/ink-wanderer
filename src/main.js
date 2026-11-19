@@ -188,20 +188,20 @@ async function boot() {
     const data = Save.load(); if (!data) return;
     audio.start(); hud.hideTitle(); loadGame(data); mode = 'play'; input.requestLock();
   });
-  const newGame = () => {
+  // No story: New Game drops you straight into play by the glider wreck.
+  const startPlay = (fresh) => {
     if (mode !== 'title') return;
-    Save.clear();
-    combat.applyProgress(null);
-    audio.start();
-    hud.hideTitle();
-    story.start('opening');
-  };
-  const freeRoam = () => {
-    if (mode !== 'title') return;
+    if (fresh) { Save.clear(); combat.applyProgress(null); }
     audio.start(); hud.hideTitle(); story.flags.add('opening'); story.flags.add('opening:done');
-    mode = 'play'; tpc.yaw = 0; tpc.pitch = -0.22; input.requestLock();
-    ui.setObjective('Walk home to Sefra. Follow the old colonnade.');
+    const w = SPOTS.wake, p = new THREE.Vector3(w.x, heightAt(w.x, w.z) + 1.2, w.z);
+    controller.teleport(p); controller.safePos.copy(p); controller.facing = Math.PI * 0.85;
+    env.set('noon', 0);
+    mode = 'play'; tpc.yaw = controller.facing + Math.PI; tpc.pitch = -0.22; tpc.snap(p);
+    input.requestLock();
+    ui.setObjective(combat.enabled ? 'Explore the Pink Sands. Follow the old colonnade.' : 'Free roam the Pink Sands.');
   };
+  const newGame = () => startPlay(true);
+  const freeRoam = () => startPlay(false);
   document.getElementById('btn-new').addEventListener('click', (e) => { e.stopPropagation(); newGame(); });
   document.getElementById('btn-explore').addEventListener('click', (e) => { e.stopPropagation(); freeRoam(); });
   canvas.addEventListener('click', () => { if (mode === 'play') input.requestLock(); });
@@ -209,7 +209,7 @@ async function boot() {
 
   // ---- debug / screenshot hooks ----
   //   ?play               skip title, free roam      ?pos=x,y,z  ?cam=yaw,pitch,dist
-  //   ?scene=opening&at=12  start a cutscene (optionally fast-forward to t=12s)
+  //   ?scene=bossIntro    (story cutscenes were removed; only combat cinematics exist)
   if (params.has('play')) { mode = 'play'; hud.hideTitle(); story.flags.add('opening'); story.flags.add('opening:done'); }
   if (params.has('notriggers')) story.volumes.length = 0;
   if (params.has('pos')) { const [x, y, z] = params.get('pos').split(',').map(Number); controller.teleport(new THREE.Vector3(x, Math.max(y, heightAt(x, z) + 1.2), z)); }
@@ -272,19 +272,6 @@ async function boot() {
     else if (!co.forceVel) updateFacing(dt);
   }
 
-  // deterministic fast-forward for screenshots of cutscene frames
-  if (params.has('scene')) {
-    hud.hideTitle();
-    story.flags.add('opening');
-    story.start(params.get('scene'));
-    const at = Number(params.get('at') ?? 0);
-    for (let t = 0; t < at; t += DT) {
-      stepPhysics(DT); physics.syncMeshes(1);
-      controller.renderFeet(1, feet); player.root.position.copy(feet); player.root.rotation.y = controller.facing;
-      player.update(DT, motion()); cutscenes.update(DT); companion.update(DT, player.root, camera); ui.update(DT); env.update(DT);
-    }
-  }
-
   function frame() {
     timer.update();
     const dt = Math.min(timer.getDelta(), 0.1);
@@ -302,7 +289,7 @@ async function boot() {
     promptEl.classList.toggle('show', !!near);
     if (near) promptEl.innerHTML = `<b>E</b>Talk to ${near.name}`;
     const talk = !!near && input.consumeToggle('KeyE');
-    if (near && talk && mode === 'play') game.playCutscene(dialogueScene(near, near.nextTalk(), player.root));
+    if (near && talk && mode === 'play') { const who = near; who.talking = true; game.playCutscene(dialogueScene(who, who.nextTalk(), player.root), () => { who.talking = false; }); }
     if (mode === 'play') { autosave += dt; if (autosave > 20 && !combat.inCombat) { autosave = 0; saveGame(); } }
     if (mode === 'play') { computeMove(); combat.handleInput(moveWorld); } else { input.consumeToggle('Mouse0'); input.consumeToggle('Mouse2'); }
 

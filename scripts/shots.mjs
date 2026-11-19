@@ -28,17 +28,6 @@ const views = [
   { name: '06-mushrooms', q: '?play&pos=-30,3,8&cam=-2.2,-0.12,7' },
   { name: '08-camp', q: '?play&pos=10,4,-66&cam=0.35,-0.15,7' },
   { name: '07-touch-ui', q: '?play&touch&cam=0.6,-0.2,7' },
-  { name: '10-opening-sweep', q: '?scene=opening&at=5', wait: 1500 },
-  { name: '11-opening-spire', q: '?scene=opening&at=12', wait: 1500 },
-  { name: '12-opening-wreck', q: '?scene=opening&at=19', wait: 1500 },
-  { name: '13-opening-moth', q: '?scene=opening&at=33', wait: 1500 },
-  { name: '14-opening-shoulder', q: '?scene=opening&at=50', wait: 1500 },
-  { name: '20-wall', q: '?scene=heightWall&pos=6,1.5,-50&at=11', wait: 1500 },
-  { name: '21-wall-twoshot', q: '?scene=heightWall&pos=6,1.5,-50&at=19', wait: 1500 },
-  { name: '30-gate', q: '?scene=gate&pos=-8,4.5,-88&at=4', wait: 1500 },
-  { name: '31-gate-lantern', q: '?scene=gate&pos=-8,4.5,-88&at=19', wait: 1500 },
-  { name: '32-gate-twoshot', q: '?scene=gate&pos=-8,4.5,-88&at=27', wait: 1500 },
-  { name: '22-wall-carving', q: '?scene=heightWall&pos=6,1.5,-50&at=13.5', wait: 1500 },
   { name: '40-npc-talk', q: '?play&pos=12.5,4,-74.2&cam=0,-0.2', wait: 1500, act: async (page) => { await page.keyboard.press('KeyE'); await page.waitForTimeout(9000); } },
   { name: '41-pause', q: '?play&pos=12,4,-70&cam=0.3,-0.2', act: async (page) => { await page.keyboard.press('KeyP'); await page.waitForTimeout(400); } },
   { name: '50-combat-skirmish', q: '?play&enc=skirmish&pos=-6,1,-5&cam=0.5,-0.25', wait: 3500, act: async (page) => { await page.keyboard.press('Tab'); await page.waitForTimeout(300); await page.keyboard.press('KeyJ'); await page.waitForTimeout(170); } },
@@ -53,7 +42,6 @@ const views = [
   { name: '65-boss-qte', q: '?play&enc=leviathan&pos=-30,1,-72&cam=1.57,-0.2&bosshp=0.01', wait: 2500, act: SKIP(500, "await page.evaluate(() => { const b = window.__game.combat.boss; b.takeHit({ dmg: 50 }, {}); }); await page.waitForTimeout(900);") },
   { name: '66-boss-finisher', q: '?play&enc=leviathan&pos=-30,1,-72&cam=1.57,-0.2&bosshp=0.01', wait: 2500, act: SKIP(500, "await page.evaluate(() => { const b = window.__game.combat.boss; b.takeHit({ dmg: 50 }, {}); }); await page.waitForTimeout(500); await page.keyboard.press('KeyE'); await page.waitForTimeout(9000);") },
   { name: '67-boss-aftermath', q: '?play&enc=leviathan&pos=-30,1,-72&cam=1.57,-0.2&bosshp=0.01', wait: 2500, act: SKIP(500, "await page.evaluate(() => { const b = window.__game.combat.boss; b.takeHit({ dmg: 50 }, {}); }); await page.waitForTimeout(500); await page.keyboard.press('KeyE'); await page.waitForTimeout(26000);") },
-  { name: '33-end-card', q: '?scene=gate&pos=-8,4.5,-88&at=35', wait: 1500 },
 ];
 const only = process.env.ONLY?.split(',');
 

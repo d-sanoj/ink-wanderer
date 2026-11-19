@@ -1,4 +1,4 @@
-// Data-driven encounter plan from the crash site to Sefra's gate.
+// Data-driven encounter plan from the crash site to the old city gate.
 // Every number that shapes difficulty lives here (see docs/COMBAT.md).
 //
 //   curve.hp     enemy HP multiplier for this encounter
@@ -43,7 +43,7 @@ export const ENCOUNTERS = [
     filler: 'skitterer',
     reward: { type: 'heart', text: 'Heart container. Wren\u2019s courage holds one more heart.' },
     objective: 'A ruin sentinel woke up. Break its guard with heavy strikes.',
-    after: 'Walk the colonnade. Look for the carved wall behind it.',
+    after: 'Walk the colonnade. The ruins continue past the carved wall.',
     moth: 'Its front is all stone. Hit it from behind, or hit it HARD.',
   },
   {
@@ -69,7 +69,7 @@ export const ENCOUNTERS = [
     filler: null,
     reward: { type: 'charged', text: 'New move: Charged Slash. Hold heavy, then release.' },
     objective: 'The Glass Warden guards the old toll stones.',
-    after: 'Rest at the camp, then take the Drowned Road west of it. Something blocks the way home.',
+    after: 'Rest at the camp, then take the Drowned Road west of it. Something blocks the road.',
     moth: 'It used to check travellers\u2019 papers. I don\u2019t think we have papers.',
   },
   {
@@ -79,7 +79,7 @@ export const ENCOUNTERS = [
     enemies: [{ type: 'leviathan', at: [-44, -70] }],
     filler: null,
     objective: 'Something vast is moving under the Drowned Road.',
-    after: 'The road is open. Go home to Sefra\u2019s gate.',
+    after: 'The road is open. Explore the old city gate.',
   },
 ];
 
