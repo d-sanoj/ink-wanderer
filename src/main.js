@@ -6,6 +6,7 @@ import { inkUniforms } from './render/inkMaterial.js';
 import { World } from './world/world.js';
 import { buildSetpieces, updateSetpieces, SPOTS } from './world/setpieces.js';
 import { heightAt, loadHeightmap } from './world/terrain.js';
+import { ENEMY_TYPES } from './combat/enemies.js';
 import { Dust } from './world/dust.js';
 import { Decor, mergeStatics } from './world/decor.js';
 import { Player } from './player/Player.js';
@@ -331,7 +332,7 @@ async function boot() {
     combat.applyProgress(null);
   }
   if (params.has('diff')) combat.setDifficulty(params.get('diff'));
-  window.__game = { mapUI, guide, explore, objectiveTarget, openCache, openMap, closeMap, POIS, LANDMARKS, survey, paperMap, landmarks, combat, npcs, saveGame, loadGame, pause, resume, menu, env, decor, mergeInfo, scene, camera, controller, tpc, player, companion, physics, world, ink, input, hud, story, cutscenes, ui, audio, THREE, SPOTS, get mode() { return mode; } };
+  window.__game = { ENEMY_TYPES, mapUI, guide, explore, objectiveTarget, openCache, openMap, closeMap, POIS, LANDMARKS, survey, paperMap, landmarks, combat, npcs, saveGame, loadGame, pause, resume, menu, env, decor, mergeInfo, scene, camera, controller, tpc, player, companion, physics, world, ink, input, hud, story, cutscenes, ui, audio, THREE, SPOTS, get mode() { return mode; } };
 
   // ---- loop ----
   const timer = new THREE.Timer();
