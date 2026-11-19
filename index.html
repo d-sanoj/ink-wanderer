@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%226%22 fill=%22%23e0405a%22 stroke=%22%2324151d%22 stroke-width=%222%22/%3E%3C/svg%3E" />
+  <title>Ink Wanderer</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="fade"></div>
+  <div id="title">
+    <h1>Ink&nbsp;Wanderer</h1>
+    <p class="tag">a small desert, drawn by hand</p>
+    <div class="menu">
+      <button id="btn-continue" class="hidden">Continue</button>
+      <button id="btn-new">New Game</button>
+      <button id="btn-explore" class="secondary">Free Roam</button>
+    </div>
+    <p id="title-sub">Enter to begin &middot; best with a mouse or gamepad</p>
+  </div>
+  <div id="lb-top" class="lb"></div><div id="lb-bottom" class="lb"></div>
+  <div id="caption"></div>
+  <div id="dialogue"><div id="dlg-speaker"></div><div id="dlg-text"></div></div>
+  <div id="card"><div id="card-title"></div><div id="card-sub"></div></div>
+  <div id="skip">hold <b>Space</b> / <b>A</b> to skip<div id="skip-track"><div id="skip-bar"></div></div></div>
+  <div id="objective"></div>
+  <div id="prompt"></div>
+  <div id="combat-hud"><div id="hearts"></div><div class="stam"><div id="stamina-fill"></div></div></div>
+  <div id="boss-bar"><div class="bb-top"><span id="boss-name"></span><span id="boss-phase"></span></div><div class="bb"><div id="boss-lag"></div><div id="boss-fill"></div></div></div>
+  <div id="lock"></div>
+  <div id="qte"><b>E</b> / <b>Y</b> / <b>LMB</b> &mdash; strike the crown lantern!<div class="qbar"><div id="qte-fill"></div></div></div>
+  <div id="hurt"></div>
+  <div id="banner"></div>
+  <div id="pause" class="hidden">
+    <div class="panel">
+      <h2>Paused</h2>
+      <div class="menu">
+        <button id="p-resume">Resume</button>
+        <button id="p-save" class="secondary">Save</button>
+        <button id="p-quit" class="secondary">Save &amp; quit to title</button>
+      </div>
+      <h3>Settings</h3>
+      <label>Volume <input id="s-volume" type="range" min="0" max="1" step="0.05" /></label>
+      <label>Look sensitivity <input id="s-sens" type="range" min="0.3" max="2.5" step="0.05" /></label>
+      <label><input id="s-invert" type="checkbox" /> Invert look Y</label>
+      <label><input id="s-outlines" type="checkbox" /> Ink outlines</label>
+      <label><input id="s-hatching" type="checkbox" /> Pen hatching</label>
+      <label>Difficulty <select id="s-difficulty"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+      <p id="p-msg"></p>
+      <p class="small">Esc / P / Start to resume</p>
+    </div>
+  </div>
+  <div id="hint" class="hidden">
+    <b>WASD</b> move &middot; <b>Shift</b> run &middot; <b>Space</b> jump &middot; <b>Mouse</b> look &middot; <b>Wheel</b> zoom<br />
+    <b>LMB/J</b> light &middot; <b>RMB/K</b> heavy (hold = charge) &middot; <b>C/Alt</b> dodge &middot; <b>Q</b> block/parry &middot; <b>Tab</b> lock-on &middot; <b>E</b> talk &middot; <b>P/Esc</b> pause<br />
+    <b>R</b> unstuck &middot; <b>H</b> hide &middot; pad: A jump &middot; X light &middot; Y heavy/talk &middot; B dodge &middot; LB block &middot; R3 lock &middot; RT run &middot; Start pause
+  </div>
+  <div id="fps" class="hidden">-- fps</div>
+  <div id="toast"></div>
+  <div id="touch-ui">
+    <div id="stick"><div id="stick-knob"></div></div>
+    <button id="btn-run">RUN</button>
+    <button id="btn-jump">JUMP</button>
+    <button id="btn-atk">HIT</button>
+    <button id="btn-dodge">ROLL</button>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
