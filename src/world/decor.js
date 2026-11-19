@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hasProps, placeProp } from './props.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { inkMaterial } from '../render/inkMaterial.js';
 import { mulberry32 } from '../core/noise.js';
@@ -87,7 +88,10 @@ export class Decor {
     });
     // campfire: stones ring + logs + flame
     const fy = heightAt(c.x, c.z + 2);
-    for (let i = 0; i < 8; i++) {
+    if (hasProps()) {   // v5: CGTrader campfire (stone ring + logs) and two torches
+      placeProp(this.scene, null, 'bonfire', c.x, c.z + 2, { s: 0.85, col: null });
+      for (const [dx, dz] of [[-6.5, 3], [7, -6]]) placeProp(this.scene, null, 'torch', c.x + dx, c.z + dz, { s: 1.2, col: null });
+    } else for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), inkMaterial({ color: 0x8c6a62 }));
       st.position.set(c.x + Math.cos(a) * 0.8, fy + 0.1, c.z + 2 + Math.sin(a) * 0.8); this.scene.add(st);

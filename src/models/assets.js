@@ -11,7 +11,7 @@ import { inkify } from '../render/inkMaterial.js';
 //   the gallery but are no longer preloaded.
 // Everything is preloaded once at boot; instances are cheap SkeletonUtils clones that share
 // geometry and (cel) materials.
-export const MODEL_NAMES = ['heroine', 'sword', 'spider', 'creep', 'warrior', 'golem', 'necro', 'worm',
+export const MODEL_NAMES = ['heroine', 'sword', 'spider', 'creep', 'warrior', 'golem', 'necro', 'worm', 'props',
   'moth', 'caster', 'pilgrim_elder', 'pilgrim_merchant', 'pilgrim_courier', 'pilgrim_keeper', 'pilgrim_sage'];
 
 const cache = new Map();
@@ -37,6 +37,8 @@ export async function preloadModels(names = MODEL_NAMES, onProgress) {
 }
 
 export function hasModel(n) { return cache.has(n); }
+/** The cached (shared) scene of a static model, e.g. the props library. Clone what you place. */
+export function modelScene(n) { return cache.get(n)?.scene ?? null; }
 
 /** Returns { scene, clips, nodes } — a fresh instance. nodes: name -> Object3D (bones and parts). */
 export function instance(n) {
@@ -64,8 +66,11 @@ export class Animated {
     const a = this.actions[name];
     if (!a) return false;
     if (this.current === a) { a.timeScale = timeScale; return true; }
-    a.reset(); a.timeScale = timeScale; a.enabled = true; a.setEffectiveWeight(1);
-    if (from) a.time = from * a.getClip().duration;
+    // re-entering a looping clip that is still fading out keeps its phase (resetting it to frame 0
+    // mid-blend is what made enemies pop when their state flickered); one-shots always restart
+    const resume = a.isRunning() && a.loop !== THREE.LoopOnce;
+    if (!resume) { a.reset(); if (from) a.time = from * a.getClip().duration; }
+    a.timeScale = timeScale; a.enabled = true; a.setEffectiveWeight(1);
     if (this.current) a.crossFadeFrom(this.current, fade, false); else a.fadeIn(fade);
     a.play(); this.current = a;
     return true;

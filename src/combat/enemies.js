@@ -62,10 +62,11 @@ export class Enemy {
     const speed = Math.hypot(this.pos.x - lp.x, this.pos.z - lp.z) / Math.max(dt, 1e-4);
     lp.copy(this.pos);
     this._spd = THREE.MathUtils.lerp(this._spd ?? 0, speed, Math.min(1, dt * 10));
-    const moving = this._spd > 0.5;
-    let c = this.clipFor?.(this.state, this._spd) ?? this.clips?.[this.state] ?? (moving ? this.clips?.move : this.clips?.idle);
+    const moving = (this._moving = this._spd > (this._moving ? 0.3 : 0.6));   // hysteresis
+    const v = moving ? Math.max(this._spd, 0.61) : 0;
+    let c = this.clipFor?.(this.state, v) ?? this.clips?.[this.state] ?? (moving ? this.clips?.move : this.clips?.idle);
     if (this.dead) c = this.clips?.dying ?? 'dead';
-    if (typeof c === 'function') c = c(this._spd);
+    if (typeof c === 'function') c = c(v);
     if (c) {
       const [nm, ts = 1, from = 0] = typeof c === 'string' ? [c] : c;
       this.anim.play(nm, this.dead ? 0.1 : 0.18, ts * this.clipScale, from);
@@ -117,7 +118,7 @@ export class Enemy {
     const gy = heightAt(this.pos.x, this.pos.z);
     this.pos.y = this.hover ? gy + this.hover : gy;
     this.flash = Math.max(0, this.flash - dt);
-    const s = 1 + this.flash * 2.2;
+    const s = 1 + this.flash * (this.anim ? 0.5 : 2.2);   // skinned models: a gentle squash, not a pop
     this.body.scale.set(s, 1 / s, s);
     this.root.position.copy(this.pos); this.root.rotation.y = this.yaw;
     this.animate(dt);
@@ -131,7 +132,7 @@ export class Enemy {
         if (this.t > 0.7) { this.gone = true; this.dispose(); }
       }
     }
-    if (this.state === 'stun') { this.stun -= dt; this.body.rotation.z = Math.sin(this.t * 30) * 0.06; if (this.stun <= 0) { this.body.rotation.z = 0; this.setState('stalk'); } }
+    if (this.state === 'stun') { this.stun -= dt; this.body.rotation.z = this.anim ? 0 : Math.sin(this.t * 30) * 0.06; if (this.stun <= 0) { this.body.rotation.z = 0; this.setState('stalk'); } }
     if (this.state === 'spawn') {
       const k = Math.min(1, this.t / 0.6); this.body.position.y = (k - 1) * (this.height + 0.5);
       if (k >= 1) this.setState('stalk');
@@ -174,7 +175,7 @@ export class Skitterer extends Enemy {
     this.legs = [0, 1, 2, 3, 4, 5].map((i) => M['leg' + i]);
     this.clips = {
       stalk: (v) => (v > 0.5 ? ['run', THREE.MathUtils.clamp(v / 4.5, 0.6, 1.6)] : ['idle', 1]),
-      windup: ['idle', 3], lunge: ['attack', 1.7, 0.15], recover: ['walk', 1.2], stun: ['idle', 0.4],
+      windup: ['idle', 1.6], lunge: ['attack', 1.4, 0.15], recover: ['walk', 1.2], stun: ['idle', 0.4],
       spawn: 'idle', burrowed: 'idle',
     };
     return true;
@@ -242,9 +243,10 @@ export class Stalker extends Skitterer {
     if (!M) return false;
     this.legs = [0, 1, 2, 3, 4, 5].map((i) => M['leg' + i]);
     this.clips = {
-      stalk: (v) => (v > 0.5 ? ['run', THREE.MathUtils.clamp(v / 2.2, 1.2, 3.2)] : ['idle', 1.5]),
-      windup: ['crouch', 3], lunge: ['attack', 4, 0.12], recover: ['walk', 2.2], stun: ['hurt', 1.2],
-      spawn: ['roar', 2], burrowed: 'idle',
+      // natural-speed playback (v4 drove these at up to 4x, which read as stutter)
+      stalk: (v) => (v > 0.5 ? ['run', THREE.MathUtils.clamp(v / 3.2, 0.9, 1.8)] : ['idle', 1]),
+      windup: ['crouch', 1.4], lunge: ['attack', 2, 0.12], recover: ['walk', 1.3], stun: ['hurt', 1],
+      spawn: ['roar', 1.3], burrowed: 'idle',
     };
     return true;
   }
@@ -261,7 +263,7 @@ export class Sentinel extends Enemy {
     if (W) {
       this.legs = [W.legL, W.legR]; this.arms = [W.armL, W.armR]; this.shield = W.armL;
       this.clips = {
-        stalk: (v) => (v > 0.4 ? ['walk', THREE.MathUtils.clamp(v / 3.4, 0.5, 1.2)] : ['block', 1]),
+        stalk: (v) => (v > 0.4 ? ['walk', THREE.MathUtils.clamp(v / 5.1, 0.4, 1.2)] : ['block', 1]),   // stride matched to 1.22x scale
         windup: ['charge', 1], slam: ['attack_heavy', 1.3, 0.55], recover: ['idle_armed', 1], stun: ['hurt', 0.8],
         spawn: 'idle_armed', burrowed: 'idle',
       };
@@ -426,7 +428,7 @@ export class Caster extends Enemy {
 export class Warden extends Enemy {
   constructor(sys, def, mods) {
     super(sys, def, mods);
-    this.init(440, 1.1, 3.8); this.poise = 150; this.knockScale = 0.12; this.isElite = true; this.name = 'The Ruin Golem';
+    this.init(440, 1.1, 3.8); this.poise = 150;
     this.state = 'idle'; this.combo = 0; this.phase = 1; this.summoned = false;
     if (this.mountModel()) return;
     const M = this.model('warden');
@@ -450,13 +452,14 @@ export class Warden extends Enemy {
     this.body.add(torso, belt, head, eye, crown, ...this.legs, this.bladeArm, this.offArm);
     this.state = 'idle'; this.combo = 0; this.phase = 1; this.summoned = false;
   }
-  /** v4: the basalt golem (golem.glb) — blue crystal growths, 18 humanoid clips at 2.1x scale. */
+  /** v5: the basalt golem (golem.glb, stylised low-poly) — blue crystal growths, 18 humanoid clips, ~3.4x the player. */
   mountModel() {
-    const G = this.model('golem', 2.1, { once: ['attack_light1', 'attack_light2', 'attack_light3', 'jump', 'land', 'hurt'] });
+    const G = this.model('golem', 3.4, { once: ['attack_light1', 'attack_light2', 'attack_light3', 'jump', 'land', 'hurt'] });
     if (!G) return false;
     this.legs = [G.legL, G.legR]; this.bladeArm = G.bladeArm; this.offArm = G.offArm;
+    this.init(440, 1.5, 5.8); this.reach = 5.2;
     this.clipFor = (st, v) => ({
-      idle: ['idle', 1], stalk: v > 0.4 ? ['walk', THREE.MathUtils.clamp(v / 7, 0.45, 1)] : ['idle_armed', 1],
+      idle: ['idle', 1], stalk: v > 0.4 ? ['walk', THREE.MathUtils.clamp(v / 14, 0.25, 0.9)] : ['idle_armed', 1],   // stride matched to 3.4x scale
       comboWind: ['charge', 1.4], comboHit: ['attack_light' + (1 + (this.combo % 3)), 1.1, 0.35],
       dashWind: ['charge', 1], dash: ['run', 0.7], quakeWind: ['jump', 0.7], recover: ['idle_armed', 1],
       stun: ['hurt', 0.6], spawn: ['idle', 1],
@@ -504,9 +507,9 @@ export class Warden extends Enemy {
         this.pos.x += Math.sin(this.yaw) * 4 * dt; this.pos.z += Math.cos(this.yaw) * 4 * dt;
         if (!this.didHit && this.t > 0.06) {
           this.didHit = true;
-          this.sys.fx.slash(this.pos.clone().setY(this.pos.y + 2.2), this.yaw, 2.4, 3.6, 0, 0x9fd6e6);
+          this.sys.fx.slash(this.pos.clone().setY(this.pos.y + this.height * 0.5), this.yaw, 2.4, (this.reach ?? 3.6) - 0.4, 0, 0x9fd6e6);
           const front = Math.abs(angDiff(toP, this.yaw)) < 1.3;
-          if (d < 4.2 && front) { const r = this.hitPlayer({ dmg: this.combo === 2 ? 3 : 2, from: this.pos.clone(), knock: this.combo === 2 ? 10 : 6 }); if (r === 'parry') { this.stagger(1.2); break; } }
+          if (d < (this.reach ?? 4.2) && front) { const r = this.hitPlayer({ dmg: this.combo === 2 ? 3 : 2, from: this.pos.clone(), knock: this.combo === 2 ? 10 : 6 }); if (r === 'parry') { this.stagger(1.2); break; } }
         }
         if (this.t > 0.3) { this.combo++; if (this.combo < 3) { this.setState('comboWind'); this.telegraph(true); } else { this.setState('recover'); } }
         break;
@@ -559,14 +562,15 @@ export class Necromancer extends Warden {
     this.eyeIdle = 0x8ff0c8; this.eyeMat.color.set(this.eyeIdle);
   }
   mountModel() {
-    const N = this.model('necro', 1.3, { once: ['attack1', 'attack2', 'cast', 'jump', 'hurt', 'roar'] });
+    // v5: stylised low-poly rig (canonical humanoid clips + cast / roar), all at ~natural speed
+    const N = this.model('necro', 1.3, { once: ['attack_light1', 'attack_light2', 'attack_heavy', 'cast', 'roar', 'jump', 'hurt'] });
     if (!N) return false;
     this.legs = [N.legL, N.legR]; this.bladeArm = N.bladeArm; this.offArm = N.offArm;
     this.clipFor = (st, v) => ({
-      idle: ['idle', 1.4], stalk: v > 0.4 ? ['walk', 1.5] : ['idle', 1.4],
-      comboWind: ['roar', 2.2, 0.1], comboHit: [this.combo % 2 ? 'attack2' : 'attack1', 4, 0.35],
-      castWind: ['cast', 2.6, 0.15], dashWind: ['cast', 2.6, 0.15], dash: ['walk', 2],
-      quakeWind: ['jump', 0.9], recover: ['idle', 1.4], stun: ['hurt', 1.4], spawn: ['roar', 2],
+      idle: ['idle_armed', 1], stalk: v > 0.4 ? ['walk', THREE.MathUtils.clamp(v / 5.4, 0.45, 1)] : ['idle_armed', 1],
+      comboWind: ['charge', 1], comboHit: [this.combo === 2 ? 'attack_heavy' : this.combo % 2 ? 'attack_light2' : 'attack_light1', this.combo === 2 ? 1.6 : 1.3, this.combo === 2 ? 0.3 : 0.1],
+      castWind: ['cast', 1.1], dashWind: ['cast', 1.1], dash: ['walk', 1.2],
+      quakeWind: ['jump', 0.9], recover: ['idle_armed', 1], stun: ['hurt', 1], spawn: ['roar', 1],
     })[st];
     return true;
   }

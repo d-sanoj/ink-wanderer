@@ -9,7 +9,11 @@ import { FX_LAYER } from '../world/setpieces.js';
 // rising out of the sand. Three swallowed post-rider lanterns glow in its back:
 // they are weak points, reachable when it slams its head down and the body sags.
 
-const N = 16, SPACING = 1.95;
+const N = 16, SPACING0 = 1.95;
+// v5: the Leviathan is scaled up so it dwarfs the mesas: girth + length x GIANT (the worm mesh is
+// scaled per bone, its bones spaced SPACING apart) and every rear / slam height is raised to match.
+const GIANT = 1.6, SPACING = SPACING0 * GIANT;
+const H = (y) => y * GIANT;
 const rand = (a, b) => a + Math.random() * (b - a);
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const v3 = () => new THREE.Vector3();
@@ -112,14 +116,15 @@ export class Leviathan {
     this.wormBones = [];
     for (let i = 0; i < N; i++) {
       const g = new THREE.Group(); this.root.add(g);
-      const zc = -(i + 1) * SPACING;
+      const zc = -(i + 1) * SPACING0;
       const r = top(zc - 0.8, zc + 0.8);
-      this.segs.push({ g, r, pos: v3(), dir: new THREE.Vector3(0, 0, 1) });
+      this.segs.push({ g, r, R: r * GIANT, pos: v3(), dir: new THREE.Vector3(0, 0, 1) });
       const b = sk.bones.find((x) => x.name === 'seg' + String(i).padStart(2, '0'));
       if (b) { b.matrixAutoUpdate = false; this.wormBones.push({ b, g, q: bind.get(b.name).q }); }
     }
-    const h = new THREE.Group();
+    const h = new THREE.Group(); h.scale.setScalar(GIANT);
     this.headG = h; this.root.add(h);
+    this._recolorWorm(mesh);
     const hb = sk.bones.find((x) => x.name === 'head');
     hb.matrixAutoUpdate = false; this.wormBones.push({ b: hb, g: h, q: bind.get('head').q, head: true });
     this.eyeMat = new THREE.MeshBasicMaterial({ color: 0xf2c14e });
@@ -139,13 +144,40 @@ export class Leviathan {
     cg.position.copy(crown.position); cg.scale.setScalar(3.2); cg.layers.set(FX_LAYER);
     h.add(crown, cg);
     this.crown = crown;
+    // a ring of ivory teeth around the maw (rides the head, the petals bloom around it)
+    const rim = top(-1.2, 0.2) * 0.82, toothM = inkMaterial({ color: 0xf3ead2, flat: true, space: 'object' });
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * Math.PI * 2, t = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.75, 5), toothM);
+      t.position.set(Math.cos(a) * rim, Math.sin(a) * rim * 0.95, 0.15);
+      t.rotation.set(0, 0, a - Math.PI / 2); t.rotateX(-1.05); t.castShadow = true; h.add(t);
+    }
     this.wormMesh = mesh; mesh.frustumCulled = false;
+  }
+  /** Clean cel colours: dark back plates, sand flanks, pale belly, darker ring grooves, a dark maw.
+   *  (v4 used luminance-quantised texture colours, which read as blotches.) */
+  _recolorWorm(mesh) {
+    const g = mesh.geometry, pos = g.attributes.position, nrm = g.attributes.normal;
+    const col = new Float32Array(pos.count * 3), c = new THREE.Color();
+    const BACK = new THREE.Color(0x9a5a43), FLANK = new THREE.Color(0xd39563), BELLY = new THREE.Color(0xf1cfa3), GROOVE = new THREE.Color(0x7b4636), MAW = new THREE.Color(0x5a1f2c);
+    for (let i = 0; i < pos.count; i++) {
+      const z = pos.getZ(i), ny = nrm.getY(i), y = pos.getY(i), x = pos.getX(i);
+      const ph = ((-z % SPACING0) + SPACING0) % SPACING0;
+      if (z > -0.9 && Math.hypot(x, y) < 1.4 && nrm.getZ(i) < 0.2) c.copy(MAW);
+      else if (z < -1.5 && (ph < 0.16 || ph > SPACING0 - 0.16)) c.copy(GROOVE);
+      else if (ny > 0.45) c.copy(BACK);
+      else if (ny > -0.35) c.copy(FLANK);
+      else c.copy(BELLY);
+      c.toArray(col, i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) { m.vertexColors = true; if (m.color) m.color.set(0xffffff); if (m.map) m.map = null; m.needsUpdate = true; }
   }
   _wormSkin() {
     const q = new THREE.Quaternion(), sc = v3();
     for (const w of this.wormBones) {
       q.copy(w.g.quaternion).multiply(w.q);
-      sc.setScalar(w.head ? 1 : w.g.scale.x);
+      sc.setScalar(w.g.scale.x);
       w.b.matrix.compose(w.g.position, q, sc);
       w.b.matrixWorldNeedsUpdate = true;
     }
@@ -196,14 +228,14 @@ export class Leviathan {
   lockPoint(out = v3()) {
     if (this.stunned) return out.copy(this.head).add({ x: 0, y: 1.5, z: 0 });
     const lan = this.lanterns.find((l) => l.alive && this.ctrlLift < 0.5);
-    if (lan) return out.copy(this.segs[lan.seg].pos).add({ x: 0, y: this.segs[lan.seg].r, z: 0 });
+    if (lan) return out.copy(this.segs[lan.seg].pos).add({ x: 0, y: this.segs[lan.seg].R ?? this.segs[lan.seg].r, z: 0 });
     return out.copy(this.head);
   }
   hurtSpheres() {
     if (!this.targetable) return [];
-    const out = [{ pos: this.head, r: 2.6, mul: this.stunned ? 1.6 : 0.5, ref: this, part: 'head' }];
-    for (const l of this.lanterns) if (l.alive) { const s = this.segs[l.seg]; out.push({ pos: s.pos.clone().add({ x: 0, y: s.r, z: 0 }), r: 1.1, mul: 2.2, ref: this, part: 'lantern', lantern: l }); }
-    for (let i = 1; i < N; i += 2) { const s = this.segs[i]; if (s.pos.y > this.ground - s.r * 0.5) out.push({ pos: s.pos, r: s.r, mul: 0.3, ref: this, part: 'body' }); }
+    const out = [{ pos: this.head, r: this.wormBones ? 2.6 * GIANT : 2.6, mul: this.stunned ? 1.6 : 0.5, ref: this, part: 'head' }];
+    for (const l of this.lanterns) if (l.alive) { const s = this.segs[l.seg]; out.push({ pos: s.pos.clone().add({ x: 0, y: s.R ? s.R * 0.75 : s.r, z: 0 }), r: 1.1 * (s.R ? GIANT : 1), mul: 2.2, ref: this, part: 'lantern', lantern: l }); }
+    for (let i = 1; i < N; i += 2) { const s = this.segs[i]; if (s.pos.y > this.ground - (s.R ?? s.r) * 0.5) out.push({ pos: s.pos, r: s.R ?? s.r, mul: 0.3, ref: this, part: 'body' }); }
     return out;
   }
   takeHit(hit, part) {
@@ -228,7 +260,7 @@ export class Leviathan {
   erupt(at) {
     this.root.visible = true;
     this.hole.set(at.x, this.ground, at.z);
-    this.head.set(at.x, this.ground - 6, at.z); const a = Math.atan2(this.sys.playerPos.x - at.x, this.sys.playerPos.z - at.z); this.headTarget.set(at.x + Math.sin(a) * 5, this.ground + 12, at.z + Math.cos(a) * 5);
+    this.head.set(at.x, this.ground - 6, at.z); const a = Math.atan2(this.sys.playerPos.x - at.x, this.sys.playerPos.z - at.z); this.headTarget.set(at.x + Math.sin(a) * 5, this.ground + H(12), at.z + Math.cos(a) * 5);
     this.ctrlLift = 1; this.setState('emerge');
     this.sys.fx.dust(this.hole.clone(), 16, 2.6, 9); this.sys.audio.combat('erupt'); this.sys.shake(0.9, this.hole);
   }
@@ -237,7 +269,7 @@ export class Leviathan {
   collapse() { // downed for the finisher
     this.cleanup(); this.stunned = true; this.setState('downed');
     const a = Math.atan2(this.sys.playerPos.x - this.hole.x, this.sys.playerPos.z - this.hole.z);
-    this.headTarget.set(this.hole.x + Math.sin(a) * 10, this.ground + 1.6, this.hole.z + Math.cos(a) * 10);
+    this.headTarget.set(this.hole.x + Math.sin(a) * 10, this.ground + H(1.6), this.hole.z + Math.cos(a) * 10);
   }
   dissolve() { this.dead = true; this.setState('dissolve'); }
   cleanup() { this.sys.fx.remove(this.tele); this.tele = null; }
@@ -255,7 +287,7 @@ export class Leviathan {
       case 'rear': {
         // hover above the hole, track the player with the head
         const r = THREE.MathUtils.clamp(dP * 0.45, 5, 9);
-        this.headTarget.set(this.hole.x + Math.sin(toP) * r, this.ground + 11 + Math.sin(this.t * 0.8) * 1.2, this.hole.z + Math.cos(toP) * r);
+        this.headTarget.set(this.hole.x + Math.sin(toP) * r, this.ground + H(11) + Math.sin(this.t * 0.8) * 1.2, this.hole.z + Math.cos(toP) * r);
         this.ctrlLift += (1 - this.ctrlLift) * dt * 2;
         if (this.cinematic) break;
         this.cd -= dt;
@@ -267,14 +299,14 @@ export class Leviathan {
         const T = 1.15 / aggr;
         if (this.t < T * 0.7) { this.slamAt = P.clone(); const d = Math.min(14, Math.hypot(P.x - this.hole.x, P.z - this.hole.z)); const a = toP; this.slamAt.set(this.hole.x + Math.sin(a) * d, this.ground, this.hole.z + Math.cos(a) * d); this.tele?.set(this.slamAt.x, this.slamAt.z); }
         if (!this.tele) this.tele = this.sys.fx.telegraph(P.x, P.z, 4.2, T);
-        this.headTarget.set(this.hole.x - Math.sin(toP) * 3, this.ground + 16, this.hole.z - Math.cos(toP) * 3);
+        this.headTarget.set(this.hole.x - Math.sin(toP) * 3, this.ground + H(16), this.hole.z - Math.cos(toP) * 3);
         this.eyeMat.color.set(0xe0405a); this.jaw = 0.6;
         if (this.t > T) { this.cleanup(); this.setState('slam'); }
         break;
       }
       case 'slam': {
         follow = 18; sway = 0;
-        this.headTarget.set(this.slamAt.x, this.ground + 1.6, this.slamAt.z);
+        this.headTarget.set(this.slamAt.x, this.ground + H(1.6), this.slamAt.z);
         if (this.t > 0.22 && !this.slamHit) {
           this.slamHit = true;
           this.sys.fx.shock(this.slamAt.x, this.slamAt.z, 7, 0.6); this.sys.fx.dust(this.slamAt.clone(), 14, 2.2, 7);
@@ -287,7 +319,7 @@ export class Leviathan {
       }
       case 'stuck': {
         follow = 6; sway = 0.2;
-        this.headTarget.set(this.slamAt.x, this.ground + 1.4 + Math.sin(this.t * 7) * 0.08, this.slamAt.z);
+        this.headTarget.set(this.slamAt.x, this.ground + H(1.4) + Math.sin(this.t * 7) * 0.08, this.slamAt.z);
         this.ctrlLift += (0.0 - this.ctrlLift) * dt * 3;
         if (this.t > (this.phase === 3 ? 3.2 : 4.2)) { this.stunned = false; this.eyeMat.color.set(0xf2c14e); this.setState('rear'); this.cd = 1.2 / aggr; this.roar(1.2); }
         break;
@@ -296,7 +328,7 @@ export class Leviathan {
       case 'sweepWind': {
         const T = 0.95 / aggr;
         this.sweepA0 = this.sweepA0 ?? toP - 1.7 * (this.sweepDir = Math.random() < 0.5 ? 1 : -1);
-        this.headTarget.set(this.hole.x + Math.sin(this.sweepA0) * 9, this.ground + 2.2, this.hole.z + Math.cos(this.sweepA0) * 9);
+        this.headTarget.set(this.hole.x + Math.sin(this.sweepA0) * 9, this.ground + H(2.2), this.hole.z + Math.cos(this.sweepA0) * 9);
         this.eyeMat.color.set(0xe0405a);
         if (!this.tele) this.tele = this.sys.fx.telegraph(this.hole.x, this.hole.z, 11, T);
         if (this.t > T) { this.cleanup(); this.setState('sweep'); this.sys.audio.combat('swish_big'); this.sweptHit = false; }
@@ -305,7 +337,7 @@ export class Leviathan {
       case 'sweep': {
         follow = 10;
         const a = this.sweepA0 + this.sweepDir * 3.4 * Math.min(1, this.t / (0.85 / Math.sqrt(aggr)));
-        this.headTarget.set(this.hole.x + Math.sin(a) * 9, this.ground + 1.9, this.hole.z + Math.cos(a) * 9);
+        this.headTarget.set(this.hole.x + Math.sin(a) * 9, this.ground + H(1.9), this.hole.z + Math.cos(a) * 9);
         if (Math.random() < 0.6) this.sys.fx.dust(this.head.clone().setY(this.ground), 1, 1.4, 2);
         const hp = this.sys.playerPos;
         if (!this.sweptHit && Math.hypot(hp.x - this.head.x, hp.z - this.head.z) < 3.2 && hp.y - this.ground < 2.3) {
@@ -343,7 +375,7 @@ export class Leviathan {
       // ---- BURROW & ERUPT (phase 2+): dives; a sand mound hunts you; then it erupts beneath.
       case 'dive': {
         follow = 7;
-        this.headTarget.set(this.hole.x, this.ground - 14, this.hole.z);
+        this.headTarget.set(this.hole.x, this.ground - H(14), this.hole.z);
         if (this.t > 1.1) { this.root.visible = false; this.moundPos = this.hole.clone(); this.setState('hunt'); this.sys.audio.combat('burrow'); }
         break;
       }
@@ -361,7 +393,7 @@ export class Leviathan {
           this.head.set(this.hole.x, this.ground - 4, this.hole.z);
           for (const s of this.segs) s.pos.set(this.hole.x, this.ground - 6, this.hole.z);
           this.root.visible = true;
-          this.headTarget.set(this.hole.x, this.ground + 13, this.hole.z);
+          this.headTarget.set(this.hole.x, this.ground + H(13), this.hole.z);
           this.sys.fx.dust(this.hole.clone(), 18, 2.6, 9); this.sys.audio.combat('erupt'); this.sys.shake(0.9, this.hole);
           if (Math.hypot(P.x - this.hole.x, P.z - this.hole.z) < 4) this.sys.hitPlayer({ dmg: 3 * this.mods.dmg, from: this.hole.clone(), knock: 9, launch: 12, unblockable: true }, this);
           this.setState('emergeFast');
@@ -398,7 +430,7 @@ export class Leviathan {
   _pose(dt) {
     // quadratic curve from below the hole, up through a lifted control point, to the head
     const g = this.ground;
-    const p0 = new THREE.Vector3(this.hole.x, g - 10, this.hole.z);
+    const p0 = new THREE.Vector3(this.hole.x, g - H(10), this.hole.z);
     const lift = THREE.MathUtils.lerp(1.5, Math.max(this.head.y - g, 4) * 1.15, this.ctrlLift);
     const p1 = new THREE.Vector3(this.hole.x + (this.head.x - this.hole.x) * 0.15, g + lift, this.hole.z + (this.head.z - this.hole.z) * 0.15);
     const curve = new THREE.QuadraticBezierCurve3(p0, p1, this.head.clone());
@@ -410,12 +442,12 @@ export class Leviathan {
       const u = 1 - dist / L;
       if (u >= 0) curve.getPointAt(u, tmp); else tmp.copy(p0).y -= -u * L;
       // sagging body rests on the sand rather than sinking
-      if (this.ctrlLift < 0.6 && u > 0.05) tmp.y = Math.max(tmp.y, g + s.r * 0.45);
+      if (this.ctrlLift < 0.6 && u > 0.05) tmp.y = Math.max(tmp.y, g + (s.R ? s.R * 0.3 : s.r * 0.45));
       s.pos.lerp(tmp, Math.min(1, dt * 14) || 1);
       s.g.position.copy(s.pos);
       const ahead = i === 0 ? this.head : this.segs[i - 1].pos;
       s.g.lookAt(ahead);
-      const fl = 1 + this.flash * 1.5; s.g.scale.setScalar(fl);
+      const fl = 1 + this.flash * (this.wormBones ? 0.25 : 1.5); s.g.scale.setScalar(fl * (this.wormBones ? GIANT : 1));
     }
     this.flash = Math.max(0, this.flash - dt);
     this.headG.position.copy(this.head);

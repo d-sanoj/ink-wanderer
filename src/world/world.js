@@ -3,6 +3,7 @@ import { CONFIG } from '../config.js';
 import { mulberry32 } from '../core/noise.js';
 import { inkMaterial } from '../render/inkMaterial.js';
 import { buildTerrain, heightAt } from './terrain.js';
+import { hasProps, placeProp } from './props.js';
 
 // Palette (sRGB hex). Kept small on purpose: comic-print feel.
 export const PAL = {
@@ -43,6 +44,7 @@ export class World {
     this.buildWatchtower();
     this.buildTown();
     this.scatterRocks();
+    if (hasProps()) this.scatterDesertProps();
     this.buildDynamicProps();
   }
 
@@ -121,7 +123,8 @@ export class World {
     const px = -12, pz = -34;
     for (let i = 0; i < 8; i++) this.box(px, 0.15 + i * 0.3 - (i * 0.3) / 2, pz + 6 - i * 0.6, 3, 0.3 + i * 0.3, 0.6, S);
     this.box(px, 1.2, pz, 5, 2.4, 5, D);
-    this.box(px - 2.2, 3.2, pz - 2.2, 0.8, 1.6, 0.8, S); // broken column on the platform
+    if (hasProps()) placeProp(this.scene, this.physics, 'ruin_section', px - 1.6, pz - 1.6, { y: 2.4, s: 1.1, ry: 0.6 });
+    else this.box(px - 2.2, 3.2, pz - 2.2, 0.8, 1.6, 0.8, S); // broken column on the platform
 
     // Ramps of increasing steepness: 18 / 32 / 44 deg (climbable) and 56 deg (slides)
     [18, 32, 44, 56].forEach((deg, i) => {
@@ -136,19 +139,69 @@ export class World {
       this.box(2 + i * 5, hh / 2, -38 - Math.cos(a) * L / 2 - 1, 2.6, hh, 1.6, D);
     });
 
-    // Colonnade of arches
-    for (let i = 0; i < 4; i++) {
-      const x = -14 + i * 6, z = -52;
-      this.box(x - 1.8, 2.5, z, 1, 5, 1, S);
-      this.box(x + 1.8, 2.5, z, 1, 5, 1, S);
-      if (i !== 2) this.box(x, 5.4, z, 5, 0.8, 1.2, D);
+    if (hasProps()) this.buildRuinProps();
+    else {
+      // Colonnade of arches (fallback blocks when props.glb is missing)
+      for (let i = 0; i < 4; i++) {
+        const x = -14 + i * 6, z = -52;
+        this.box(x - 1.8, 2.5, z, 1, 5, 1, S);
+        this.box(x + 1.8, 2.5, z, 1, 5, 1, S);
+        if (i !== 2) this.box(x, 5.4, z, 5, 0.8, 1.2, D);
+      }
+      this.box(-2, 0.4, -49, 5, 0.8, 1.2, D, 0.5, 0.05);
+      for (const [x, z, h] of [[18, -50, 3], [22, -46, 1.5], [-20, -40, 2.2], [-22, -28, 4]]) this.box(x, h / 2, z, 1, h, 1, S, rand(0, 3));
     }
-    // Fallen lintel + broken columns
-    this.box(-2, 0.4, -49, 5, 0.8, 1.2, D, 0.5, 0.05);
-    for (const [x, z, h] of [[18, -50, 3], [22, -46, 1.5], [-20, -40, 2.2], [-22, -28, 4]]) this.box(x, h / 2, z, 1, h, 1, S, rand(0, 3));
     // Low walls to vault / walk along
     this.box(10, 0.6, -26, 8, 1.2, 0.8, S, 0.2);
     this.box(-4, 0.9, -60, 14, 1.8, 0.9, D);
+  }
+
+  /** v5: the CGTrader ruins kit replaces the placeholder blocks (colonnade, lintel, broken columns). */
+  buildRuinProps() {
+    const P = (n, x, z, o) => placeProp(this.scene, this.physics, n, x, z, o);
+    const r = mulberry32(CONFIG.world.seed + 501);
+    // colonnade: two ruined column-and-lintel runs, standing pillars between, one gap
+    P('column', -14, -52, { s: 1.2, col: 'trimesh' });
+    P('ruin_pillar_flat', -8 - 1.8, -52, { s: 1.25 }); P('ruin_pillar_flat', -8 + 1.8, -52, { s: 1.25, ry: 1.6 });
+    P('ruin_pillar_deco', -2 - 1.8, -52, { s: 0.9 }); P('ruin_section', -2 + 1.8, -52, { s: 1.2, ry: 0.4 });
+    P('column', 4, -52, { s: 1.2, ry: Math.PI, col: 'trimesh' });
+    // fallen lintel / capital rubble
+    P('ruin_cover', -1, -48.5, { s: 0.7, ry: 0.5, col: 'trimesh' });
+    P('ruin_capitel', -12, -56.5, { s: 1.3, ry: 2.2 });
+    // the gate arch on the path from the ruins toward the camp, torches either side
+    P('arch', -5, -44, { s: 1.0, col: 'trimesh' });
+    for (const sx of [-1, 1]) P('torch', -5 + sx * 3.6, -42.6, { s: 1.2, col: null });
+    // broken columns
+    P('ruin_pillar_deco', 18, -50, { s: 0.6, ry: r() * 6 });
+    P('ruin_section', 22, -46, { s: 1.25, ry: r() * 6 });
+    P('ruin_base', -20, -40, { s: 1.4 }); P('ruin_section', -20, -40, { dy: 1.1, s: 1.1, ry: r() * 6 });
+    P('ruin_pillar_flat', -22, -28, { s: 1.0, ry: r() * 6 });
+    P('ruin_base', 22, -58, { s: 1.6, ry: 0.3 });
+    P('ruin_pillar_deco', -18, -57, { s: 0.85, ry: 0.9 });
+    // ruin clutter: pots, a skull, a dead tree
+    for (const [x, z] of [[-9, -49], [-8.4, -49.6], [8, -48], [-16, -44]]) P('pot', x, z, { s: 0.8 + r() * 0.4, ry: r() * 6, col: null });
+    P('skull', 3, -60, { s: 0.9, ry: 2.5, col: null });
+    P('tree_dead', 19, -64, { s: 1.1, ry: 1.2 });
+  }
+
+  /** v5: desert dressing (rock clusters, dead trees, skulls, pots) away from roads, arenas and the test course. */
+  scatterDesertProps() {
+    const r = mulberry32(CONFIG.world.seed + 777), R = (a, b) => a + (b - a) * r();
+    const clear = (x, z) => !(Math.hypot(x, z) < 20 || Math.hypot(x, z + 34) < 30 || Math.hypot(x + 8, z + 118) < 34
+      || Math.hypot(x + 44, z + 70) < 30 || Math.hypot(x + 30, z + 72) < 26 || Math.hypot(x - 34, z + 68) < 22
+      || Math.hypot(x + 8, z + 89) < 20 || Math.hypot(x + 26, z - 96) < 16 || Math.hypot(x - 14, z + 80) < 12
+      || (Math.abs(x) < 14 && z < 10 && z > -100) || (x > 30 && x < 70 && Math.abs(z + 20) < 8));
+    const put = (name, n, s0, s1, col) => {
+      for (let i = 0, t = 0; i < n && t < 400; t++) {
+        const x = R(-130, 130), z = R(-130, 130);
+        if (!clear(x, z)) continue;
+        placeProp(this.scene, this.physics, name, x, z, { s: R(s0, s1), ry: R(0, 6.28), dy: -0.1, col }); i++;
+      }
+    };
+    put('rock_cluster', 16, 0.8, 2.2, 'hull');
+    put('tree_dead', 12, 0.8, 1.4, 'hull');
+    put('skull', 10, 0.8, 1.6, null);
+    put('pot', 6, 0.8, 1.2, null);
   }
 
   buildWatchtower() {
