@@ -27,9 +27,11 @@ check('walk moves forward (-z, yaw 0)', b.z < a.z - 2 && b.g, { a, b });
 await hold(['KeyW', 'ShiftLeft'], 1500); let c = await st();
 check('run is faster', (b.z - c.z) > (a.z - b.z) * 1.3, { b, c });
 // 2. jump
-await page.keyboard.press('Space'); await page.waitForTimeout(250); let j = await st();
+await page.keyboard.press('Space');
+// sample the apex over ~1.5 s (frame-rate independent: software GL can stall a few frames)
+let j = await st(); for (let i = 0; i < 15; i++) { await page.waitForTimeout(100); const s2 = await st(); if (s2.y > j.y) j = s2; }
 check('jump leaves ground', j.y > c.y + 0.8, { c, j });
-await page.waitForTimeout(1200); let jl = await st();
+await page.waitForFunction(() => window.__game.controller.grounded, null, { timeout: 4000 }).catch(() => {}); await page.waitForTimeout(300); let jl = await st();
 check('lands again', jl.g && Math.abs(jl.y - c.y) < 0.3, { jl });
 // 3. auto-step: 0.35 block at x=-10.6,z=-18 ; walk into it from +z
 await setup('pos=-10.6,1.2,-13&cam=0,-0.2');
@@ -86,9 +88,9 @@ await page.keyboard.press('KeyE'); await page.waitForTimeout(700);
 const talkMode = await page.evaluate(() => ({ mode: window.__game.mode, dlg: document.getElementById('dialogue').className }));
 check('talk prompt + E starts NPC dialogue', /Talk to/.test(prompt) && talkMode.mode === 'cutscene', { prompt, talkMode });
 await page.evaluate(() => window.__game.cutscenes.finish(true)); await page.waitForTimeout(300);
-await page.keyboard.press('KeyP'); await page.waitForTimeout(300);
+await page.keyboard.press('KeyP'); await page.waitForFunction(() => window.__game.mode === 'paused', null, { timeout: 3000 }).catch(() => {});
 const pm = await page.evaluate(() => ({ mode: window.__game.mode, open: window.__game.menu.open }));
-await page.keyboard.press('KeyP'); await page.waitForTimeout(300);
+await page.keyboard.press('KeyP'); await page.waitForFunction(() => window.__game.mode === 'play', null, { timeout: 3000 }).catch(() => {});
 const pm2 = await page.evaluate(() => window.__game.mode);
 check('P pauses and resumes', pm.mode === 'paused' && pm.open && pm2 === 'play', { pm, pm2 });
 const savedPos = await page.evaluate(() => { window.__game.controller.safePos.set(20, 3, -70); window.__game.saveGame(); return JSON.parse(localStorage.getItem('inkwanderer.save.v1')).pos; });
