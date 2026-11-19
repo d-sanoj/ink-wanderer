@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { instance, hasModel } from '../models/assets.js';
 import { inkMaterial } from '../render/inkMaterial.js';
 import { heightAt } from '../world/terrain.js';
 import { FX_LAYER } from '../world/setpieces.js';
@@ -45,6 +46,7 @@ export class Leviathan {
   }
 
   _build() {
+    if (hasModel('leviathan_head') && hasModel('leviathan_seg')) return this._buildModel();
     const skin = inkMaterial({ color: 0xd8a080, flat: true, space: 'object' });
     const plate = inkMaterial({ color: 0x6d4a5e, flat: true, space: 'object' });
     const belly = inkMaterial({ color: 0xf3c9a6, flat: true, space: 'object' });
@@ -81,6 +83,32 @@ export class Leviathan {
     cg.position.copy(crown.position); cg.scale.setScalar(3.2); cg.layers.set(FX_LAYER);
     for (const m of [skull, brow, ...eyes, ...frill]) { m.castShadow = true; h.add(m); }
     h.add(crown, cage, cg);
+    this.crown = crown;
+    this.headG = h; this.root.add(h);
+  }
+  /** Blender model (tools/blender/build_leviathan.py): armoured head with three pairs of hinged
+   *  mandibles, and a scaled unit segment per body ring. */
+  _buildModel() {
+    this.segs = [];
+    for (let i = 0; i < N; i++) {
+      const r = THREE.MathUtils.lerp(2.5, 0.7, i / (N - 1));
+      const g = new THREE.Group();
+      const seg = instance('leviathan_seg').scene; seg.scale.setScalar(r); seg.rotation.z = (i % 2) * 0.12 - 0.06;
+      g.add(seg); this.root.add(g);
+      this.segs.push({ g, r, pos: v3(), dir: new THREE.Vector3(0, 0, 1) });
+    }
+    const h = new THREE.Group();
+    const inst = instance('leviathan_head');
+    this.eyeMat = new THREE.MeshBasicMaterial({ color: 0xf2c14e });
+    inst.scene.traverse((o) => { if (o.isMesh && o.material?.name === 'eye') o.material = this.eyeMat; });
+    h.add(inst.scene);
+    this.jaws = [0, 1, 2, 3, 4, 5].map((k) => { const j = inst.nodes['jaw' + k + '_hinge']; j.userData.model = true; j.userData.k = k; return j; });
+    // glowing crown crystal inside the modelled cage (finisher target)
+    const crown = new THREE.Mesh(new THREE.OctahedronGeometry(0.5, 0), new THREE.MeshBasicMaterial({ color: 0xffd36a }));
+    crown.scale.set(0.8, 1.4, 0.8); crown.position.set(0, 2.45, 0.6);
+    const cg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffc070 }));
+    cg.position.copy(crown.position); cg.scale.setScalar(3.2); cg.layers.set(FX_LAYER);
+    h.add(crown, cg);
     this.crown = crown;
     this.headG = h; this.root.add(h);
   }
@@ -329,7 +357,10 @@ export class Leviathan {
     const want = v3().set(P.x, Math.min(P.y + 1, this.head.y), P.z).sub(this.head).normalize();
     const f = this.stunned || this.state === 'sweep' ? this._fwd : this._fwd.clone().lerp(want, 0.7).normalize();
     this.headG.lookAt(this.head.clone().add(f));
-    for (const j of this.jaws) j.rotation.y = j.userData.sd * (0.1 + this.jaw * 0.6);
+    for (const j of this.jaws) {
+      if (j.userData.model) j.rotation.x = -(0.02 + this.jaw * 0.75 + Math.sin(this.t * 9 + j.userData.k) * 0.03 * this.jaw);
+      else j.rotation.y = j.userData.sd * (0.1 + this.jaw * 0.6);
+    }
     this.crown.rotation.y += dt * 2;
     for (const l of this.lanterns) if (l.alive) l.glow.scale.setScalar(2.4 + Math.sin(this.sys.time * 6 + l.seg) * 0.4);
   }

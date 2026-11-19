@@ -7,7 +7,7 @@ import { inkify } from '../render/inkMaterial.js';
 // Everything is preloaded once at boot; instances are cheap SkeletonUtils clones that share
 // geometry and (inkified) materials.
 export const MODEL_NAMES = ['wren', 'blade', 'moth', 'skitterer', 'sentinel', 'caster', 'warden',
-  'leviathan_head', 'leviathan_seg', 'leviathan_tail', 'pilgrim_elder', 'pilgrim_merchant', 'pilgrim_courier', 'pilgrim_keeper', 'pilgrim_sage'];
+  'leviathan_head', 'leviathan_seg', 'pilgrim_elder', 'pilgrim_merchant', 'pilgrim_courier', 'pilgrim_keeper', 'pilgrim_sage'];
 
 const cache = new Map();
 const base = (import.meta.env?.BASE_URL ?? './') + 'models/';
