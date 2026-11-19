@@ -43,6 +43,7 @@ export const PRESETS = {
 };
 
 const C = (h) => new THREE.Color(h);
+const _white = new THREE.Color(1, 1, 1);
 
 export class Environment {
   constructor({ sun, hemi, ink, lamp }) {
@@ -86,6 +87,9 @@ export class Environment {
     this.sunDir.copy(e.sunDir);
     this.sun.color.copy(e.sunColor); this.sun.intensity = e.sunIntensity;
     inkUniforms.uSunIntensity.value = e.sunIntensity;
+    // flat cel bands: lit = base colour warmed slightly by the sun, shade = cool sky-tinted base colour
+    inkUniforms.uLitTint.value.setRGB(1, 1, 1).lerp(e.sunColor, 0.35);
+    inkUniforms.uShadeTint.value.copy(e.hemiSky).lerp(_white, 0.35).multiplyScalar(0.85 * Math.min(1.1, e.hemiIntensity / 1.25));
     this.hemi.color.copy(e.hemiSky); this.hemi.groundColor.copy(e.hemiGround); this.hemi.intensity = e.hemiIntensity;
     const u = this.ink.uniforms, g = this.ink.grade;
     u.uSkyTop.value.copy(e.skyTop); u.uSkyHorizon.value.copy(e.skyHorizon); u.uFogColor.value.copy(e.fog); u.uFogDensity.value = e.fogDensity;

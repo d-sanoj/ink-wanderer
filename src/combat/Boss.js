@@ -4,7 +4,7 @@ import { inkMaterial } from '../render/inkMaterial.js';
 import { heightAt } from '../world/terrain.js';
 import { FX_LAYER } from '../world/setpieces.js';
 
-// The Dune Leviathan: a ~30 m segmented sand-worm built from primitives.
+// The Dune Leviathan: a ~33 m sand-worm (v4: the user's rigged worm model, see _buildWorm).
 // Its body is always a curve from its burrow hole up to the head, so it reads as
 // rising out of the sand. Three swallowed post-rider lanterns glow in its back:
 // they are weak points, reachable when it slams its head down and the body sags.
@@ -46,6 +46,7 @@ export class Leviathan {
   }
 
   _build() {
+    if (hasModel('worm')) return this._buildWorm();
     if (hasModel('leviathan_head') && hasModel('leviathan_seg')) return this._buildModel();
     const skin = inkMaterial({ color: 0xd8a080, flat: true, space: 'object' });
     const plate = inkMaterial({ color: 0x6d4a5e, flat: true, space: 'object' });
@@ -85,6 +86,74 @@ export class Leviathan {
     h.add(crown, cage, cg);
     this.crown = crown;
     this.headG = h; this.root.add(h);
+  }
+  /**
+   * v4: the user's rigged worm (worm.glb, tools/v4/build_worm*.py): one 33 m skinned mesh,
+   * straightened along -Z with the mouth at the origin, bones 'head' + 'seg00..15' spaced exactly
+   * SPACING apart, and five mouth petals parented to the head. The segment groups below are still
+   * posed by _pose(); every frame each bone is snapped onto its group (world = group * bindRotation),
+   * so the body bends smoothly along the same curve the old ring segments followed.
+   */
+  _buildWorm() {
+    const inst = instance('worm');
+    this.root.add(inst.scene);
+    inst.scene.updateMatrixWorld(true);
+    let mesh = null; inst.scene.traverse((o) => { if (o.isSkinnedMesh) mesh = o; });
+    const sk = mesh.skeleton;
+    const bind = new Map();
+    sk.bones.forEach((b, k) => {
+      const m = sk.boneInverses[k].clone().invert();
+      const p = v3(), q = new THREE.Quaternion(), sc = v3(); m.decompose(p, q, sc);
+      bind.set(b.name, { p, q });
+    });
+    // per-segment top radius from the bind-pose geometry (lantern + hit-sphere placement)
+    const pos = mesh.geometry.attributes.position, top = (z0, z1) => { let t = 0.6; for (let i = 0; i < pos.count; i++) { const z = pos.getZ(i); if (z > z0 && z < z1) t = Math.max(t, pos.getY(i)); } return t; };
+    this.segs = [];
+    this.wormBones = [];
+    for (let i = 0; i < N; i++) {
+      const g = new THREE.Group(); this.root.add(g);
+      const zc = -(i + 1) * SPACING;
+      const r = top(zc - 0.8, zc + 0.8);
+      this.segs.push({ g, r, pos: v3(), dir: new THREE.Vector3(0, 0, 1) });
+      const b = sk.bones.find((x) => x.name === 'seg' + String(i).padStart(2, '0'));
+      if (b) { b.matrixAutoUpdate = false; this.wormBones.push({ b, g, q: bind.get(b.name).q }); }
+    }
+    const h = new THREE.Group();
+    this.headG = h; this.root.add(h);
+    const hb = sk.bones.find((x) => x.name === 'head');
+    hb.matrixAutoUpdate = false; this.wormBones.push({ b: hb, g: h, q: bind.get('head').q, head: true });
+    this.eyeMat = new THREE.MeshBasicMaterial({ color: 0xf2c14e });
+    // mouth petals bloom open with this.jaw: rotate each about the rim tangent, in head-bone space
+    const qhInv = bind.get('head').q.clone().invert();
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(qhInv);
+    this.jaws = sk.bones.filter((x) => /^petal/.test(x.name)).map((b) => {
+      const radial = b.position.clone().addScaledVector(fwd, -b.position.dot(fwd)).normalize();
+      b.userData.axis = new THREE.Vector3().crossVectors(fwd, radial).normalize();
+      b.userData.q0 = b.quaternion.clone(); b.userData.worm = true;
+      return b;
+    });
+    const headTop = top(-4, -1);
+    const crown = new THREE.Mesh(new THREE.OctahedronGeometry(0.5, 0), new THREE.MeshBasicMaterial({ color: 0xffd36a }));
+    crown.scale.set(0.8, 1.4, 0.8); crown.position.set(0, headTop + 0.35, -2.4);
+    const cg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffc070 }));
+    cg.position.copy(crown.position); cg.scale.setScalar(3.2); cg.layers.set(FX_LAYER);
+    h.add(crown, cg);
+    this.crown = crown;
+    this.wormMesh = mesh; mesh.frustumCulled = false;
+  }
+  _wormSkin() {
+    const q = new THREE.Quaternion(), sc = v3();
+    for (const w of this.wormBones) {
+      q.copy(w.g.quaternion).multiply(w.q);
+      sc.setScalar(w.head ? 1 : w.g.scale.x);
+      w.b.matrix.compose(w.g.position, q, sc);
+      w.b.matrixWorldNeedsUpdate = true;
+    }
+    const tmpQ = new THREE.Quaternion();
+    for (const j of this.jaws) {
+      tmpQ.setFromAxisAngle(j.userData.axis, 0.08 + this.jaw * 0.85 + Math.sin(this.t * 9 + j.id) * 0.04 * this.jaw);
+      j.quaternion.copy(tmpQ).multiply(j.userData.q0);
+    }
   }
   /** Blender model (tools/blender/build_leviathan.py): armoured head with three pairs of hinged
    *  mandibles, and a scaled unit segment per body ring. */
@@ -357,7 +426,9 @@ export class Leviathan {
     const want = v3().set(P.x, Math.min(P.y + 1, this.head.y), P.z).sub(this.head).normalize();
     const f = this.stunned || this.state === 'sweep' ? this._fwd : this._fwd.clone().lerp(want, 0.7).normalize();
     this.headG.lookAt(this.head.clone().add(f));
+    if (this.wormBones) this._wormSkin();
     for (const j of this.jaws) {
+      if (j.userData.worm) continue;
       if (j.userData.model) j.rotation.x = -(0.02 + this.jaw * 0.75 + Math.sin(this.t * 9 + j.userData.k) * 0.03 * this.jaw);
       else j.rotation.y = j.userData.sd * (0.1 + this.jaw * 0.6);
     }

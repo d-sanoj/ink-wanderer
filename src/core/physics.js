@@ -46,6 +46,19 @@ export class Physics {
     return this.world.createCollider(desc, this._fixed(new THREE.Vector3()));
   }
 
+  /** Static heightfield centred on the origin: n x n cells over size x size metres, h(x, z) in metres. */
+  addHeightfield(nrows, ncols, size, h) {
+    const heights = new Float32Array((nrows + 1) * (ncols + 1));
+    // column-major: index = col * (nrows + 1) + row; rows run along +Z, columns along +X
+    for (let c = 0; c <= ncols; c++) {
+      const x = -size / 2 + (c / ncols) * size;
+      for (let r = 0; r <= nrows; r++) heights[c * (nrows + 1) + r] = h(x, -size / 2 + (r / nrows) * size);
+    }
+    return this.world.createCollider(
+      RAPIER.ColliderDesc.heightfield(nrows, ncols, heights, { x: size, y: 1, z: size }).setFriction(0.9),
+      this._fixed(new THREE.Vector3()));
+  }
+
   /** Static triangle mesh collider from a mesh's world-space geometry. */
   addTrimeshFromMesh(mesh) {
     mesh.updateWorldMatrix(true, false);

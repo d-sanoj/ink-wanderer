@@ -5,7 +5,7 @@ import { InkRenderer } from './render/InkRenderer.js';
 import { inkUniforms } from './render/inkMaterial.js';
 import { World } from './world/world.js';
 import { buildSetpieces, updateSetpieces, SPOTS } from './world/setpieces.js';
-import { heightAt } from './world/terrain.js';
+import { heightAt, loadHeightmap } from './world/terrain.js';
 import { Dust } from './world/dust.js';
 import { Decor, mergeStatics } from './world/decor.js';
 import { Player } from './player/Player.js';
@@ -42,7 +42,7 @@ async function boot() {
   const params = new URLSearchParams(location.search);
   const canvas = document.getElementById('game');
   const ink = new InkRenderer(canvas);
-  const [physics] = await Promise.all([Physics.create(), preloadModels()]);
+  const [physics] = await Promise.all([Physics.create(), preloadModels(), loadHeightmap()]);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, 1, 0.1, 900);

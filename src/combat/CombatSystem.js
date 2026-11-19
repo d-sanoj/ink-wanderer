@@ -289,8 +289,9 @@ export class CombatSystem {
   // ------------------------------------------------------------ encounters
   /** Objective hint when the gate is still blocked. */
   gateHint() {
-    if (!this.progress.cleared.includes('warden')) return 'The Glass Warden guards the post road at the toll stones, east of the camp.';
-    return 'Take the Drowned Road west of the camp. Something vast moves under the sand.';
+    if (!this.progress.cleared.includes('warden')) return 'The Ruin Golem guards the post road at the toll stones, east of the camp.';
+    if (!this.progress.cleared.includes('leviathan')) return 'Take the Drowned Road west of the camp. Something vast moves under the sand.';
+    return 'The Necromancer waits in front of the old gate.';
   }
   nextEncounter() {
     return ENCOUNTERS.find((e) => !this.progress.cleared.includes(e.id) && (!e.requires || this.story.flags.has(e.requires)));
@@ -330,9 +331,9 @@ export class CombatSystem {
     let w = 0;
     for (const def of defs) { const en = new ENEMY_TYPES[def.type](this, def, this.mods); en._wave = (w++) * 0.35; this.enemies.push(en); }
     this.ui.setObjective(e.objective);
-    this.banner(e.kind === 'ambush' ? 'AMBUSH!' : e.kind === 'miniboss' ? e.title.toUpperCase() : e.title, { tutorial: 'Encounter 1 \u00b7 tutorial', mixed: 'Encounter 2', ambush: 'Encounter 3', miniboss: 'Elite \u00b7 Encounter 4' }[e.kind] ?? '', 2.6);
+    this.banner(e.kind === 'ambush' ? 'AMBUSH!' : (e.kind === 'miniboss' || e.kind === 'final') ? e.title.toUpperCase() : e.title, { tutorial: 'Encounter 1 \u00b7 tutorial', mixed: 'Encounter 2', ambush: 'Encounter 3', miniboss: 'Elite \u00b7 Encounter 4', final: 'Final boss' }[e.kind] ?? '', 2.6);
     if (e.moth) setTimeout(() => this.game.mode === 'play' && this.ui.say('Moth', e.moth, 3.2), 1800);
-    if (e.kind === 'miniboss' || e.kind === 'ambush') this.audio.combat('tele_big');
+    if (e.kind === 'miniboss' || e.kind === 'ambush' || e.kind === 'final') this.audio.combat('tele_big');
     this.game.save?.();
   }
   endEncounter(cleared) {

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { inkMaterial } from '../render/inkMaterial.js';
 import { heightAt } from '../world/terrain.js';
 import { FX_LAYER } from '../world/setpieces.js';
-import { instance, hasModel } from '../models/assets.js';
+import { instance, hasModel, Animated } from '../models/assets.js';
 
 // Regular enemies. Kinematic, terrain-following, each with its own readable
 // telegraph (pose + red eye + ground marker) before it commits to an attack.
@@ -36,15 +36,41 @@ export class Enemy {
     this.mark.layers.set(FX_LAYER); this.mark.visible = false; this.mark.renderOrder = 9; this.root.add(this.mark);
     this.hasToken = false;
   }
-  /** Mount a model from public/models (tools/blender/build_enemies.py). Returns its named nodes or null. */
-  model(name, scale = 1) {
+  /**
+   * Mount a model from public/models. v4 skinned models carry clips: they get an animation driver
+   * (see animate()). Node names the procedural pose code asks for but the model lacks resolve to
+   * detached dummy Object3Ds, so the old limb code keeps running harmlessly.
+   */
+  model(name, scale = 1, { clipScale = 1, once = [] } = {}) {
     if (!hasModel(name)) return null;
     const inst = instance(name);
     inst.scene.scale.setScalar(scale);
     inst.scene.traverse((o) => { if (o.isMesh && o.material?.name === 'eye') o.material = this.eyeMat; });
     this.eyeIdle = 0xf2a83a; this.eyeMat.color.set(this.eyeIdle);
     this.body.add(inst.scene);
-    return inst.nodes;
+    if (inst.clips.length) { this.anim = new Animated(inst.scene, inst.clips, ['dead', ...once]); this.clipScale = clipScale; }
+    const dummies = {};
+    return new Proxy(inst.nodes, { get: (t, k) => t[k] ?? (dummies[k] ??= new THREE.Object3D()) });
+  }
+  /**
+   * Clip for the current state: this.clips[state] or this.clipFor(state, speed) -> name | [name, timeScale, startFrac].
+   * 'move' / 'idle' are the fallbacks while walking / standing.
+   */
+  animate(dt) {
+    if (!this.anim) return;
+    const lp = (this._lastPos ??= this.pos.clone());
+    const speed = Math.hypot(this.pos.x - lp.x, this.pos.z - lp.z) / Math.max(dt, 1e-4);
+    lp.copy(this.pos);
+    this._spd = THREE.MathUtils.lerp(this._spd ?? 0, speed, Math.min(1, dt * 10));
+    const moving = this._spd > 0.5;
+    let c = this.clipFor?.(this.state, this._spd) ?? this.clips?.[this.state] ?? (moving ? this.clips?.move : this.clips?.idle);
+    if (this.dead) c = this.clips?.dying ?? 'dead';
+    if (typeof c === 'function') c = c(this._spd);
+    if (c) {
+      const [nm, ts = 1, from = 0] = typeof c === 'string' ? [c] : c;
+      this.anim.play(nm, this.dead ? 0.1 : 0.18, ts * this.clipScale, from);
+    }
+    this.anim.update(dt);
   }
   init(hp, radius, height) {
     this.maxHp = this.hp = hp * this.mods.hp; this.radius = radius; this.height = height;
@@ -94,9 +120,16 @@ export class Enemy {
     const s = 1 + this.flash * 2.2;
     this.body.scale.set(s, 1 / s, s);
     this.root.position.copy(this.pos); this.root.rotation.y = this.yaw;
+    this.animate(dt);
     if (this.state === 'dying') {
-      this.root.position.y -= this.t * this.height * 1.4; this.body.rotation.z = this.t * 1.5;
-      if (this.t > 0.7) { this.gone = true; this.dispose(); }
+      if (this.anim) {   // play the death clip, then sink into the sand
+        const k = Math.max(0, this.t - 1.1);
+        this.root.position.y -= k * this.height * 1.2;
+        if (this.t > 1.9) { this.gone = true; this.dispose(); }
+      } else {
+        this.root.position.y -= this.t * this.height * 1.4; this.body.rotation.z = this.t * 1.5;
+        if (this.t > 0.7) { this.gone = true; this.dispose(); }
+      }
     }
     if (this.state === 'stun') { this.stun -= dt; this.body.rotation.z = Math.sin(this.t * 30) * 0.06; if (this.stun <= 0) { this.body.rotation.z = 0; this.setState('stalk'); } }
     if (this.state === 'spawn') {
@@ -113,11 +146,13 @@ export class Enemy {
 
 // -------------------------------------------------------------- Skitterer
 // Fast sand beetle. Circles you, crouches with a red eye, then lunges.
+// v4: rendered as the sand spider (spider.glb). The Stalker below reuses this AI with the creature.
 export class Skitterer extends Enemy {
   constructor(sys, def, mods) {
     super(sys, def, mods);
-    this.init(30, 0.5, 0.7); this.poise = 14; this.knockScale = 1.4;
+    this.init(30, 0.5, 0.7); this.poise = 14; this.knockScale = 1.4; this.lungeDmg = 1;
     this.orbit = Math.random() < 0.5 ? 1 : -1;
+    if (this.mountModel()) return;
     const M = this.model('skitterer');
     if (M) { this.legs = [0, 1, 2, 3, 4, 5].map((i) => M['leg' + i]); this.legBase = this.legs.map((l) => l.rotation.y); return; }
     const shell = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), inkMaterial({ color: 0xd99a5b, space: 'object' }));
@@ -132,6 +167,17 @@ export class Skitterer extends Enemy {
     for (let i = 0; i < 6; i++) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.06), inkMaterial({ color: 0x2b1b22, space: 'object' })); const sd = i < 3 ? -1 : 1; l.position.set(sd * 0.48, 0.12, -0.35 + (i % 3) * 0.35); this.legs.push(l); }
     for (const m of [shell, stripe, head, eye, ...mand, ...this.legs]) { m.castShadow = true; this.body.add(m); }
     this.orbit = Math.random() < 0.5 ? 1 : -1;
+  }
+  mountModel() {
+    const M = this.model('spider', 0.68, { once: ['attack', 'jump'] });
+    if (!M) return false;
+    this.legs = [0, 1, 2, 3, 4, 5].map((i) => M['leg' + i]);
+    this.clips = {
+      stalk: (v) => (v > 0.5 ? ['run', THREE.MathUtils.clamp(v / 4.5, 0.6, 1.6)] : ['idle', 1]),
+      windup: ['idle', 3], lunge: ['attack', 1.7, 0.15], recover: ['walk', 1.2], stun: ['idle', 0.4],
+      spawn: 'idle', burrowed: 'idle',
+    };
+    return true;
   }
   update(dt) {
     this.t += dt;
@@ -170,7 +216,7 @@ export class Skitterer extends Enemy {
         const sd = Math.hypot(P.x - (ox + sx * u), P.z - (oz + sz * u));
         if (!this.didHit && sd < this.radius + 0.95) {
           this.didHit = true;
-          const r = this.hitPlayer({ dmg: 1, from: this.pos.clone(), knock: 5 });
+          const r = this.hitPlayer({ dmg: this.lungeDmg, from: this.pos.clone(), knock: 5 * (this.lungeDmg > 1 ? 1.5 : 1) });
           if (r === 'parry') this.stagger(1.4);
         }
         if (this.t > 0.36 && this.state === 'lunge') { this.setState('recover'); this.releaseToken(); }
@@ -184,12 +230,43 @@ export class Skitterer extends Enemy {
   }
 }
 
+// -------------------------------------------------------------- Stalker (wild hunting creature)
+// Same circling / crouch / lunge AI as the spider, but bigger, tougher and it hits twice as hard.
+export class Stalker extends Skitterer {
+  constructor(sys, def, mods) {
+    super(sys, def, mods);
+    this.init(75, 0.8, 1.9); this.poise = 34; this.knockScale = 0.6; this.lungeDmg = 2;
+  }
+  mountModel() {
+    const M = this.model('creep', 0.36, { once: ['attack', 'bite', 'jump_in', 'hurt'] });
+    if (!M) return false;
+    this.legs = [0, 1, 2, 3, 4, 5].map((i) => M['leg' + i]);
+    this.clips = {
+      stalk: (v) => (v > 0.5 ? ['run', THREE.MathUtils.clamp(v / 2.2, 1.2, 3.2)] : ['idle', 1.5]),
+      windup: ['crouch', 3], lunge: ['attack', 4, 0.12], recover: ['walk', 2.2], stun: ['hurt', 1.2],
+      spawn: ['roar', 2], burrowed: 'idle',
+    };
+    return true;
+  }
+}
+
 // -------------------------------------------------------------- Sentinel
 // Armoured ruin sentinel. Stone front guard; raises both arms, then slams.
 export class Sentinel extends Enemy {
   constructor(sys, def, mods) {
     super(sys, def, mods);
     this.init(95, 0.75, 2.4); this.poise = 42; this.knockScale = 0.35;
+    // v4: the disciplined warrior (warrior.glb, 18 humanoid clips)
+    const W = this.model('warrior', 1.22, { once: ['attack_heavy', 'hurt'] });
+    if (W) {
+      this.legs = [W.legL, W.legR]; this.arms = [W.armL, W.armR]; this.shield = W.armL;
+      this.clips = {
+        stalk: (v) => (v > 0.4 ? ['walk', THREE.MathUtils.clamp(v / 3.4, 0.5, 1.2)] : ['block', 1]),
+        windup: ['charge', 1], slam: ['attack_heavy', 1.3, 0.55], recover: ['idle_armed', 1], stun: ['hurt', 0.8],
+        spawn: 'idle_armed', burrowed: 'idle',
+      };
+      return;
+    }
     const M = this.model('sentinel');
     if (M) { this.legs = [M.legL, M.legR]; this.arms = [M.armL, M.armR]; this.shield = M.armL; return; }
     const stone = inkMaterial({ color: 0xb79a86, flat: true, space: 'object' });
@@ -349,8 +426,9 @@ export class Caster extends Enemy {
 export class Warden extends Enemy {
   constructor(sys, def, mods) {
     super(sys, def, mods);
-    this.init(440, 1.1, 3.8); this.poise = 150; this.knockScale = 0.12; this.isElite = true; this.name = 'The Glass Warden';
+    this.init(440, 1.1, 3.8); this.poise = 150; this.knockScale = 0.12; this.isElite = true; this.name = 'The Ruin Golem';
     this.state = 'idle'; this.combo = 0; this.phase = 1; this.summoned = false;
+    if (this.mountModel()) return;
     const M = this.model('warden');
     if (M) { this.legs = [M.legL, M.legR]; this.bladeArm = M.bladeArm; this.offArm = M.offArm; return; }
     const stone = inkMaterial({ color: 0xc9b2a0, flat: true, space: 'object' });
@@ -371,6 +449,19 @@ export class Warden extends Enemy {
     for (const m of [torso, belt, head, eye, crown, ...this.legs, arm, blade, oarm]) { m.castShadow = true; }
     this.body.add(torso, belt, head, eye, crown, ...this.legs, this.bladeArm, this.offArm);
     this.state = 'idle'; this.combo = 0; this.phase = 1; this.summoned = false;
+  }
+  /** v4: the basalt golem (golem.glb) — blue crystal growths, 18 humanoid clips at 2.1x scale. */
+  mountModel() {
+    const G = this.model('golem', 2.1, { once: ['attack_light1', 'attack_light2', 'attack_light3', 'jump', 'land', 'hurt'] });
+    if (!G) return false;
+    this.legs = [G.legL, G.legR]; this.bladeArm = G.bladeArm; this.offArm = G.offArm;
+    this.clipFor = (st, v) => ({
+      idle: ['idle', 1], stalk: v > 0.4 ? ['walk', THREE.MathUtils.clamp(v / 7, 0.45, 1)] : ['idle_armed', 1],
+      comboWind: ['charge', 1.4], comboHit: ['attack_light' + (1 + (this.combo % 3)), 1.1, 0.35],
+      dashWind: ['charge', 1], dash: ['run', 0.7], quakeWind: ['jump', 0.7], recover: ['idle_armed', 1],
+      stun: ['hurt', 0.6], spawn: ['idle', 1],
+    })[st];
+    return true;
   }
   guardFactor() { return this.state === 'stun' ? 1.3 : 1; }
   cleanupTelegraph() { this.sys.fx.remove(this.tele); this.tele = null; }
@@ -458,6 +549,51 @@ export class Warden extends Enemy {
   }
 }
 
+// -------------------------------------------------------------- The Necromancer (final boss)
+// Warden AI (three-swing scythe combo, quake ring, phase-2 summons) with the dash swapped for a
+// homing bone-orb volley like the dust-casters', and a short blink when you crowd it.
+export class Necromancer extends Warden {
+  constructor(sys, def, mods) {
+    super(sys, def, mods);
+    this.init(720, 1.0, 2.9); this.poise = 170; this.knockScale = 0.1; this.name = 'The Necromancer';
+    this.eyeIdle = 0x8ff0c8; this.eyeMat.color.set(this.eyeIdle);
+  }
+  mountModel() {
+    const N = this.model('necro', 1.3, { once: ['attack1', 'attack2', 'cast', 'jump', 'hurt', 'roar'] });
+    if (!N) return false;
+    this.legs = [N.legL, N.legR]; this.bladeArm = N.bladeArm; this.offArm = N.offArm;
+    this.clipFor = (st, v) => ({
+      idle: ['idle', 1.4], stalk: v > 0.4 ? ['walk', 1.5] : ['idle', 1.4],
+      comboWind: ['roar', 2.2, 0.1], comboHit: [this.combo % 2 ? 'attack2' : 'attack1', 4, 0.35],
+      castWind: ['cast', 2.6, 0.15], dashWind: ['cast', 2.6, 0.15], dash: ['walk', 2],
+      quakeWind: ['jump', 0.9], recover: ['idle', 1.4], stun: ['hurt', 1.4], spawn: ['roar', 2],
+    })[st];
+    return true;
+  }
+  pick() {
+    const d = this.distToPlayer(), r = Math.random();
+    if (d > 7) return r < 0.7 ? 'castWind' : 'quakeWind';
+    if (d < 3.6) return r < 0.65 ? 'comboWind' : 'quakeWind';
+    return r < 0.45 ? 'castWind' : r < 0.75 ? 'comboWind' : 'quakeWind';
+  }
+  update(dt) {
+    super.update(dt);
+    if (this.dead || this.state !== 'castWind') return;
+    const aggr = this.mods.aggr * (this.phase === 2 ? 1.25 : 1), T = 1.1 / aggr, toP = this.yawToPlayer();
+    this.turnTo(toP, 6, dt);
+    if (this.t > T) {
+      this.telegraph(false);
+      const from = this.pos.clone().add(new THREE.Vector3(Math.sin(this.yaw) * 0.9, 2.2, Math.cos(this.yaw) * 0.9));
+      const n = this.phase === 2 ? 7 : 5;
+      for (let i = 0; i < n; i++) {
+        const a = toP + (i - (n - 1) / 2) * 0.22;
+        this.sys.projectiles.spawn({ pos: from.clone(), dir: new THREE.Vector3(Math.sin(a), -0.05, Math.cos(a)), speed: 11, homing: 0.9, dmg: 1 * this.mods.dmg, owner: this, life: 3.4, scale: 1.2 });
+      }
+      this.sys.audio.combat('cast'); this.setState('recover');
+    }
+  }
+}
+
 // -------------------------------------------------------------- projectiles
 export class Projectiles {
   constructor(sys) {
@@ -503,4 +639,4 @@ export class Projectiles {
   clear() { for (const p of this.list) this.sys.scene.remove(p.mesh); this.list.length = 0; }
 }
 
-export const ENEMY_TYPES = { skitterer: Skitterer, sentinel: Sentinel, caster: Caster, warden: Warden };
+export const ENEMY_TYPES = { skitterer: Skitterer, stalker: Stalker, sentinel: Sentinel, caster: Caster, warden: Warden, necromancer: Necromancer };
