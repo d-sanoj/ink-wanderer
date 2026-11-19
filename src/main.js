@@ -24,6 +24,7 @@ import { Save } from './core/Save.js';
 import { PauseMenu } from './ui/Menus.js';
 import { Npc, NPC_DEFS, dialogueScene } from './npc/Npc.js';
 import { CombatSystem } from './combat/CombatSystem.js';
+import { preloadModels } from './models/assets.js';
 
 const FALL_LINES = [
   'The ground was further down than it looked.',
@@ -35,7 +36,7 @@ async function boot() {
   const params = new URLSearchParams(location.search);
   const canvas = document.getElementById('game');
   const ink = new InkRenderer(canvas);
-  const physics = await Physics.create();
+  const [physics] = await Promise.all([Physics.create(), preloadModels()]);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, 1, 0.1, 900);
@@ -332,6 +333,7 @@ async function boot() {
     controller.renderFeet(alpha, feet);
     player.root.position.copy(feet);
     player.root.rotation.y = controller.facing;
+    player.setArmed(combat.inCombat || combat.pc.state !== 'free');
     player.setAnimState(combat.pc.animState() ?? controller.animState());
     player.update(dt, motion());
 

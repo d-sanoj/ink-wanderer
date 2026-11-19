@@ -1,22 +1,26 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { inkMaterial, inkify } from '../render/inkMaterial.js';
+import { instance, hasModel } from '../models/assets.js';
 
 /**
- * Visual side of the player. Physics lives in CharacterController; this class
- * only owns the scene graph and animation state.
+ * Visual side of the player. Physics lives in CharacterController; this class owns the scene
+ * graph and animation state.
  *
  *   root (Object3D, at the feet, yaw = facing)
- *     └─ modelSlot (Group)  <- placeholder capsule now, rigged glTF later
+ *     └─ modelSlot (Group)  <- wren.glb (skinned, 18 clips) — built by tools/blender/build_wren.py
  *
- * Swapping in a character:
- *   const gltf = await new GLTFLoader().loadAsync('/models/hero.glb');
- *   player.setModel(gltf.scene, gltf.animations, {
- *     idle: 'Idle', walk: 'Walk', run: 'Run', jump: 'Jump', fall: 'Fall', land: 'Land',
- *   });
- * Clip names map to our animation states; missing clips fall back to idle.
+ * Animation states come from CharacterController.animState() and PlayerCombat.animState().
+ * Locomotion clips are speed-matched (feet stay planted), one-shots clamp on their last frame,
+ * and every change crossfades. The Strut Blade lives on the back socket and moves to the
+ * hand socket while armed (in combat / attacking).
  */
-export const ANIM_STATES = ['idle', 'walk', 'run', 'jump', 'fall', 'land'];
+export const ANIM_STATES = ['idle', 'idle_armed', 'walk', 'run', 'jump', 'fall', 'land', 'talk',
+  'attack_light1', 'attack_light2', 'attack_light3', 'attack_heavy', 'attack_charged', 'charge', 'block', 'dodge', 'hurt', 'dead'];
+const ONCE = new Set(['jump', 'land', 'attack_light1', 'attack_light2', 'attack_light3', 'attack_heavy', 'attack_charged', 'dodge', 'hurt', 'dead']);
+const FADE = { attack_light1: 0.06, attack_light2: 0.06, attack_light3: 0.06, attack_heavy: 0.08, attack_charged: 0.06, dodge: 0.05, hurt: 0.05, land: 0.08, jump: 0.1, block: 0.1 };
+// clip lengths are authored to match the combat move durations, so no time scaling is needed
+const WALK_CYCLE_SPEED = { walk: CONFIG.player.walkSpeed, run: CONFIG.player.runSpeed };
 
 export class Player {
   constructor(scene) {
@@ -31,57 +35,83 @@ export class Player {
     this.mixer = null;
     this.actions = {};
     this.listeners = new Set();
-    this.placeholder = this._buildPlaceholder();
-    this.modelSlot.add(this.placeholder);
+    this.armed = false;
+    this.rig = null;
+    const inst = hasModel('wren') ? instance('wren') : null;
+    if (inst) this.setModel(inst.scene, inst.clips, {}, { inkStyle: false, nodes: inst.nodes });
+    else { this.placeholder = this._buildPlaceholder(); this.modelSlot.add(this.placeholder); }
+    // blade (separate prop so it can switch sockets)
+    const b = hasModel('blade') ? instance('blade') : null;
+    this.blade = b?.scene ?? null;
+    if (this.blade) {
+      this.bladeTip = new THREE.Object3D(); this.bladeTip.position.set(0, 1.0, 0); this.blade.add(this.bladeTip);
+      this._socketBlade();
+    }
+    this.scarfVel = new THREE.Vector2(); this.scarfAng = new THREE.Vector2();
   }
 
-  /**
-   * Cutscene poses. With a real model, map these to clips (e.g. 'LyingIdle', 'GetUp')
-   * via onPose listeners; the placeholder just tips the capsule over.
-   */
-  setPose(pose, instant = false) {
-    this.pose = pose;
-    this.poseBlend = instant ? (pose === 'lying' ? 1 : 0) : this.poseBlend ?? 0;
-    for (const fn of this.poseListeners ?? []) fn(pose);
-  }
+  setPose(pose) { this.pose = pose; }
   onPose(fn) { (this.poseListeners ??= new Set()).add(fn); return () => this.poseListeners.delete(fn); }
 
   /** Subscribe to animation state changes: fn(newState, prevState). Returns unsubscribe. */
   onAnimState(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
 
-  /** Replace the placeholder with a real model. */
-  setModel(object3d, clips = [], clipMap = {}, { scale = 1, yOffset = 0, inkStyle = true } = {}) {
+  /** Swap in a model: object3d (+ clips named after ANIM_STATES, or remapped with clipMap). */
+  setModel(object3d, clips = [], clipMap = {}, { scale = 1, yOffset = 0, inkStyle = true, nodes = null } = {}) {
     this.modelSlot.clear();
     if (inkStyle) inkify(object3d);
     object3d.scale.setScalar(scale);
     object3d.position.y = yOffset;
     this.modelSlot.add(object3d);
     this.placeholder = null;
+    this.rig = nodes ?? {};
+    if (!nodes) object3d.traverse((o) => { if (o.name) this.rig[o.name] = o; });
     this.mixer = new THREE.AnimationMixer(object3d);
     this.actions = {};
     for (const s of ANIM_STATES) {
       const clip = clips.find((c) => c.name === (clipMap[s] ?? s));
-      if (clip) this.actions[s] = this.mixer.clipAction(clip);
+      if (!clip) continue;
+      const a = this.mixer.clipAction(clip);
+      if (ONCE.has(s)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
+      this.actions[s] = a;
     }
-    if (this.actions.jump) { this.actions.jump.setLoop(THREE.LoopOnce); this.actions.jump.clampWhenFinished = true; }
-    if (this.actions.land) { this.actions.land.setLoop(THREE.LoopOnce); this.actions.land.clampWhenFinished = true; }
+    this._current = null;
     this._play(this.state, 0);
+  }
+
+  setArmed(on) {
+    if (on === this.armed) return;
+    this.armed = on;
+    this._socketBlade();
+    if (this.state === 'idle') this._play('idle', 0.25);
+  }
+  _socketBlade() {
+    if (!this.blade || !this.rig) return;
+    const sock = this.rig[this.armed ? 'socket_handR' : 'socket_back'];
+    if (!sock) return;
+    sock.add(this.blade);
+    if (this.armed) { this.blade.position.set(0, 0, 0); this.blade.rotation.set(0, 0, 0); }
+    else { this.blade.position.set(0, 0.16, 0); this.blade.rotation.set(Math.PI, 0, 0); }
   }
 
   setAnimState(next) {
     if (next === this.state) return;
     const prev = this.state;
     this.state = next; this.stateTime = 0;
-    this._play(next, 0.18);
+    this._play(next, FADE[next] ?? 0.18);
     for (const fn of this.listeners) fn(next, prev);
   }
 
   _play(state, fade) {
     if (!this.mixer) return;
-    const action = this.actions[state] ?? this.actions.idle;
-    if (!action) return;
-    for (const a of Object.values(this.actions)) if (a !== action) a.fadeOut(fade);
-    action.reset().fadeIn(fade).play();
+    const key = state === 'idle' && this.armed && this.actions.idle_armed ? 'idle_armed' : state;
+    const action = this.actions[key] ?? this.actions.idle;
+    if (!action || action === this._current) return;
+    action.reset(); action.enabled = true; action.setEffectiveTimeScale(1); action.setEffectiveWeight(1);
+    if (this._current && fade > 0) action.crossFadeFrom(this._current, fade, false);
+    else { for (const a of Object.values(this.actions)) if (a !== action) a.stop(); }
+    action.play();
+    this._current = action;
   }
 
   /**
@@ -91,61 +121,42 @@ export class Player {
   update(dt, motion) {
     this.stateTime += dt;
     if (this.mixer) {
-      // keep walk/run cadence matched to ground speed
       const a = this.actions[this.state];
-      if (a && (this.state === 'walk' || this.state === 'run')) {
-        a.timeScale = motion.speed / (this.state === 'run' ? CONFIG.player.runSpeed : CONFIG.player.walkSpeed);
-      }
+      if (a && WALK_CYCLE_SPEED[this.state]) a.setEffectiveTimeScale(THREE.MathUtils.clamp(motion.speed / WALK_CYCLE_SPEED[this.state], 0.5, 1.6));
       this.mixer.update(dt);
+      this._secondary(dt, motion);
     }
     if (this.placeholder) this._animatePlaceholder(dt, motion);
-    // pose blend (lying <-> standing), applied to the model slot so it works for any model
-    const want = this.pose === 'lying' ? 1 : 0;
-    this.poseBlend = this.poseBlend ?? 0;
-    this.poseBlend += (want - this.poseBlend) * (1 - Math.exp(-dt * (want ? 20 : 2.2)));
-    const b = this.poseBlend;
-    this.modelSlot.rotation.x = -Math.PI / 2 * b + Math.sin(b * Math.PI) * 0.0;
-    this.modelSlot.position.y = 0.36 * b;
-    this.modelSlot.rotation.z = 0.25 * b;
   }
 
-  // ---------- placeholder (clearly a stand-in) ----------
+  /** Scarf tail: a damped spring that trails behind with speed and flutters in the wind. */
+  _secondary(dt, motion) {
+    const s1 = this.rig?.scarf1; if (!s1) return;
+    const t = (this._st = (this._st ?? 0) + dt);
+    const wantX = -Math.min(1.1, motion.speed * 0.11) - (motion.grounded ? 0 : THREE.MathUtils.clamp(-motion.vy * 0.05, -0.5, 0.6));
+    const wantZ = Math.sin(t * 2.3) * 0.08 + Math.sin(t * 7.1) * 0.04 * Math.min(1, motion.speed / 4);
+    const k = 60, c = 9;
+    this.scarfVel.x += ((wantX - this.scarfAng.x) * k - this.scarfVel.x * c) * dt;
+    this.scarfVel.y += ((wantZ - this.scarfAng.y) * k - this.scarfVel.y * c) * dt;
+    this.scarfAng.addScaledVector(this.scarfVel, dt);
+    const f = Math.sin(t * 9) * 0.06 * Math.min(1, motion.speed / 3);
+    const bones = [this.rig.scarf1, this.rig.scarf2, this.rig.scarf3];
+    bones.forEach((b, i) => {
+      if (!b) return;
+      b.userData.q0 ??= b.quaternion.clone();
+      b.quaternion.copy(b.userData.q0);
+      b.rotateX(this.scarfAng.x * (0.5 + i * 0.25) + f * (i + 1));
+      b.rotateZ(this.scarfAng.y * (1 + i * 0.5));
+    });
+  }
+
+  // ---------- fallback when the glTF is missing ----------
   _buildPlaceholder() {
     const { radius, halfHeight } = CONFIG.player;
     const g = new THREE.Group();
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(radius, halfHeight * 2, 6, 12), inkMaterial({ color: 0xf7efe2, space: 'object', hatchScale: 0.6 }));
-    body.position.y = halfHeight + radius;
-    const scarf = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.08, radius * 1.12, 0.2, 12), inkMaterial({ color: 0xe0405a, space: 'object', hatchScale: 0.6 }));
-    scarf.position.y = 1.35;
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.04), inkMaterial({ color: 0xe0405a, space: 'object', hatchScale: 0.6 }));
-    tail.position.set(0.12, 1.15, -radius - 0.02); tail.rotation.z = 0.2;
-    // visor shows facing direction (+z is forward)
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.13, 0.12), inkMaterial({ color: 0x2b4f8f, space: 'object', hatchScale: 0.6 }));
-    visor.position.set(0, 1.55, radius - 0.03);
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.5, 0.2), inkMaterial({ color: 0x3a6fb0, space: 'object', hatchScale: 0.6 }));
-    pack.position.set(0, 1.0, -radius - 0.06);
-    for (const m of [body, scarf, tail, visor, pack]) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
-    g.userData = { body, tail };
+    body.position.y = halfHeight + radius; body.castShadow = true; g.add(body);
     return g;
   }
-
-  _animatePlaceholder(dt, motion) {
-    const g = this.placeholder, t = this.stateTime;
-    let sy = 1, lean = 0, bob = 0;
-    switch (this.state) {
-      case 'walk': bob = Math.abs(Math.sin(t * 9)) * 0.06; lean = 0.08; break;
-      case 'run': bob = Math.abs(Math.sin(t * 13)) * 0.1; lean = 0.2; break;
-      case 'jump': sy = 1.12; break;
-      case 'fall': sy = 1.05; break;
-      case 'land': sy = 1 - 0.3 * Math.max(0, 1 - t / 0.25); break;
-      default: sy = 1 + Math.sin(t * 2) * 0.015;
-    }
-    const k = 1 - Math.exp(-dt * 18);
-    g.scale.y += (sy - g.scale.y) * k;
-    const sxz = 1 / Math.sqrt(g.scale.y);
-    g.scale.x = g.scale.z = sxz;
-    g.position.y += (bob - g.position.y) * k;
-    g.rotation.x += (lean - g.rotation.x) * k;
-    g.userData.tail.rotation.x = -Math.min(1.2, motion.speed * 0.12 + (motion.grounded ? 0 : 0.5));
-  }
+  _animatePlaceholder() {}
 }
