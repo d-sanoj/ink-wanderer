@@ -67,6 +67,13 @@ export class AudioManager {
         e.gain.setValueAtTime(0.0001, s); e.gain.exponentialRampToValueAtTime(0.03, s + 0.01); e.gain.exponentialRampToValueAtTime(0.0001, s + 0.04);
         o.connect(e).connect(this.master); o.start(s); o.stop(s + 0.05);
       }
+    } else if (name === 'guide' || name === 'guideSoft') {
+      // whoosh of wind + a rising three-note chime (softer for the automatic hint)
+      const k = name === 'guide' ? 1 : 0.5;
+      this._burst(t, { dur: 1.3, f0: 300, f1: 2600, q: 0.7, g: 0.22 * k });
+      this._burst(t + 0.25, { dur: 1.0, f0: 1800, f1: 500, q: 0.9, g: 0.12 * k });
+      [784, 988, 1319].forEach((f, i) => this._tone(t + 0.15 + i * 0.12, { dur: 1.1, f0: f, f1: f, g: 0.05 * k, type: 'sine' }));
+      if (this.windGain) { this.windGain.gain.setTargetAtTime(0.65, t, 0.3); this.windGain.gain.setTargetAtTime(0.35, t + 1.6, 1.0); }
     } else if (name === 'gust') {
       this.windGain.gain.setTargetAtTime(0.7, t, 0.4); this.windGain.gain.setTargetAtTime(0.35, t + 2, 1.2);
     }

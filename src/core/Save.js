@@ -2,7 +2,7 @@
 const SAVE_KEY = 'inkwanderer.save.v1';
 const SETTINGS_KEY = 'inkwanderer.settings.v1';
 
-export const DEFAULT_SETTINGS = { volume: 0.8, sensitivity: 1.0, invertY: false, outlines: true, hatching: true, difficulty: 'normal' };
+export const DEFAULT_SETTINGS = { volume: 0.8, sensitivity: 1.0, invertY: false, outlines: true, hatching: true, difficulty: 'normal', minimap: true, northUp: false, compass: true, guideFx: true, autoHint: true };
 
 export const Save = {
   has() { try { return !!localStorage.getItem(SAVE_KEY); } catch { return false; } },

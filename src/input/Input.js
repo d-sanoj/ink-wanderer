@@ -46,6 +46,8 @@ export class Input {
 
   requestLock() { if (!this.isTouch) this.canvas.requestPointerLock?.(); }
 
+  /** Hold-to-guide: G, D-pad up, or the touch WIND button. */
+  get guideHeld() { return this.keys.has('KeyG') || this.keys.has('PadUp') || this.keys.has('TouchGuide'); }
   consumeToggle(code) { const had = this.toggles.has(code); this.toggles.delete(code); return had; }
 
   poll(dt) {
@@ -74,9 +76,9 @@ export class Input {
       // run: hold B / Circle, L3 or right trigger
       if (p.buttons[10]?.pressed || (p.buttons[7]?.value ?? 0) > 0.4) this.run = true;
       const edge = (i, code) => { const b = !!p.buttons[i]?.pressed; if (b && !this._padWas[i]) this.toggles.add(code); this._padWas[i] = b; };
-      edge(9, 'Pause'); edge(8, 'KeyH'); edge(3, 'KeyE');
+      edge(9, 'Pause'); edge(8, 'KeyM'); edge(3, 'KeyE');
       edge(2, 'PadX'); edge(1, 'PadB'); edge(11, 'PadR3');
-      for (const [i, code] of [[3, 'PadY'], [4, 'PadLB']]) {
+      for (const [i, code] of [[3, 'PadY'], [4, 'PadLB'], [12, 'PadUp']]) {
         const b = !!p.buttons[i]?.pressed, was = this.keys.has(code);
         if (b && !was) { this.keys.add(code); this.toggles.add(code); } else if (!b && was) this.keys.delete(code);
       }
@@ -137,6 +139,9 @@ export class Input {
     for (const [id, code] of [['btn-atk', 'TouchAtk'], ['btn-dodge', 'TouchDodge']]) {
       const b = document.getElementById(id); if (b) b.addEventListener('touchstart', (e) => { this.toggles.add(code); e.preventDefault(); }, { passive: false });
     }
+    const gb = document.getElementById('btn-guide'), mb = document.getElementById('btn-map');
+    if (gb) { gb.addEventListener('touchstart', (e) => { this.keys.add('TouchGuide'); e.preventDefault(); }, { passive: false }); for (const ev of ['touchend', 'touchcancel']) gb.addEventListener(ev, () => this.keys.delete('TouchGuide')); }
+    if (mb) mb.addEventListener('touchstart', (e) => { this.toggles.add('KeyM'); e.preventDefault(); }, { passive: false });
     rb.addEventListener('touchstart', (e) => { t.run = !t.run; rb.classList.toggle('on', t.run); e.preventDefault(); }, { passive: false });
   }
 }

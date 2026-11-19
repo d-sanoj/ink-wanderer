@@ -87,6 +87,7 @@ export class World {
         inkMaterial({ color: PAL.mesaTop, flat: true }));
       cap.position.set(x, y + 0.4, z);
       this.add(cap);
+      (this.mesaTops ??= []).push({ x, z, y: y + 0.8, r: rr * 0.98 });
     }
   }
 
