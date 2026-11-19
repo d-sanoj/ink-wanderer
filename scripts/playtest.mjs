@@ -33,7 +33,7 @@ await page.waitForTimeout(1200); let jl = await st();
 check('lands again', jl.g && Math.abs(jl.y - c.y) < 0.3, { jl });
 // 3. auto-step: 0.35 block at x=-10.6,z=-18 ; walk into it from +z
 await setup('pos=-10.6,1.2,-13&cam=0,-0.2');
-await hold(['KeyW'], 1400); let s1 = await st();
+await hold(['KeyW'], 1900); let s1 = await st();
 check('steps up 0.35 ledge', s1.y > 1.15 && s1.z < -16.3, s1);
 // 0.8 block at x=-4.4 blocks walking
 await setup('pos=-4.4,1.2,-13&cam=0,-0.2');
@@ -118,10 +118,14 @@ const parry = await page.evaluate(async () => {
   const p = c.controller.pos, f = g.controller.facing;
   return new Promise((res) => {
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' }));
-    setTimeout(() => {
+    // hit lands on the first frame the block is up (frame-rate independent: SwiftShader can run at <15 fps)
+    const t0 = performance.now();
+    const tick = () => {
+      if (c.pc.state !== 'block' && performance.now() - t0 < 1500) return requestAnimationFrame(tick);
       const r = c.pc.receive({ dmg: 1, from: p.clone().add(new g.THREE.Vector3(Math.sin(f), 0, Math.cos(f))) });
       window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyQ' })); res({ r, st: c.pc.state });
-    }, 60);
+    };
+    requestAnimationFrame(tick);
   });
 });
 check('block tapped just before a hit parries', parry.r === 'parry', parry);
