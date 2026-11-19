@@ -31,7 +31,13 @@ export class PlayerCombat {
   }
 
   _buildBlade() {
-    // placeholder "strut blade": a glider strut sharpened into a sword (clearly a stand-in)
+    if (this.player.blade) {
+      // real Strut Blade model rides the hand / back sockets and is posed by the clips;
+      // keep a detached dummy so the procedural fallback code below stays harmless.
+      this.blade = new THREE.Group(); this.bladeTip = this.player.bladeTip;
+      return;
+    }
+    // fallback "strut blade": a glider strut sharpened into a sword (clearly a stand-in)
     const pivot = new THREE.Group(); pivot.position.set(0.42, 1.05, 0.05);
     const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.26, 6), inkMaterial({ color: 0x3a2a30, space: 'object' }));
     grip.rotation.x = Math.PI / 2; grip.position.z = 0.05;
@@ -177,7 +183,7 @@ export class PlayerCombat {
         const sp = DODGE.speed * (1 - u * 0.75);
         out.forceVel = { x: this.dodgeDir.x * sp, z: this.dodgeDir.y * sp }; out.canJump = false;
         out.faceYaw = Math.atan2(this.dodgeDir.x, this.dodgeDir.y);
-        this.player.modelSlot.rotation.x = -u * Math.PI * 2; this.player.modelSlot.scale.setScalar(0.75 + 0.25 * Math.abs(Math.cos(u * Math.PI)));
+        if (!this.player.rig) { this.player.modelSlot.rotation.x = -u * Math.PI * 2; this.player.modelSlot.scale.setScalar(0.75 + 0.25 * Math.abs(Math.cos(u * Math.PI))); }
         if (u >= 1) { this.state = 'free'; this.player.modelSlot.rotation.x = 0; this.player.modelSlot.scale.setScalar(1); }
         break;
       }
@@ -190,7 +196,7 @@ export class PlayerCombat {
         out.forceVel = { x: this.knock.x, z: this.knock.y }; out.canJump = false;
         this.knock.multiplyScalar(Math.exp(-dt * 6));
         if (this.state === 'hurt' && this.t > this.hurtT) { this.state = 'free'; this.restPose(); }
-        if (this.state === 'dead') this.player.modelSlot.rotation.x = Math.max(-Math.PI / 2, this.player.modelSlot.rotation.x - dt * 6);
+        if (this.state === 'dead' && !this.player.rig) this.player.modelSlot.rotation.x = Math.max(-Math.PI / 2, this.player.modelSlot.rotation.x - dt * 6);
         break;
       }
       default:

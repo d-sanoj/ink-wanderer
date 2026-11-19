@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { inkMaterial } from '../render/inkMaterial.js';
 import { heightAt } from '../world/terrain.js';
 import { FX_LAYER } from '../world/setpieces.js';
+import { instance, hasModel } from '../models/assets.js';
 
 // Regular enemies. Kinematic, terrain-following, each with its own readable
 // telegraph (pose + red eye + ground marker) before it commits to an attack.
@@ -35,6 +36,16 @@ export class Enemy {
     this.mark.layers.set(FX_LAYER); this.mark.visible = false; this.mark.renderOrder = 9; this.root.add(this.mark);
     this.hasToken = false;
   }
+  /** Mount a model from public/models (tools/blender/build_enemies.py). Returns its named nodes or null. */
+  model(name, scale = 1) {
+    if (!hasModel(name)) return null;
+    const inst = instance(name);
+    inst.scene.scale.setScalar(scale);
+    inst.scene.traverse((o) => { if (o.isMesh && o.material?.name === 'eye') o.material = this.eyeMat; });
+    this.eyeIdle = 0xf2a83a; this.eyeMat.color.set(this.eyeIdle);
+    this.body.add(inst.scene);
+    return inst.nodes;
+  }
   init(hp, radius, height) {
     this.maxHp = this.hp = hp * this.mods.hp; this.radius = radius; this.height = height;
     this.mark.position.y = height + 0.6; this.mark.scale.setScalar(0.6);
@@ -47,7 +58,7 @@ export class Enemy {
   yawToPlayer() { return Math.atan2(this.sys.playerPos.x - this.pos.x, this.sys.playerPos.z - this.pos.z); }
   turnTo(yaw, rate, dt) { this.yaw += angDiff(yaw, this.yaw) * (1 - Math.exp(-rate * dt)); }
   setState(s) { this.state = s; this.t = 0; }
-  telegraph(on) { this.mark.visible = on; this.eyeMat.color.set(on ? 0xe0405a : 0x2b1b22); }
+  telegraph(on) { this.mark.visible = on; this.eyeMat.color.set(on ? 0xe0405a : (this.eyeIdle ?? 0x2b1b22)); }
   releaseToken() { if (this.hasToken) { this.hasToken = false; this.sys.tokens--; } }
   takeToken() { if (this.hasToken) return true; if (this.sys.tokens >= this.sys.maxTokens) return false; this.sys.tokens++; this.hasToken = true; return true; }
   emerge() { this.root.visible = true; this.setState('spawn'); this.sys.fx.dust(this.pos.clone().setY(this.pos.y + 0.3), 8, 1.4, 4); this.sys.audio.combat('burrow'); }
@@ -106,6 +117,9 @@ export class Skitterer extends Enemy {
   constructor(sys, def, mods) {
     super(sys, def, mods);
     this.init(30, 0.5, 0.7); this.poise = 14; this.knockScale = 1.4;
+    this.orbit = Math.random() < 0.5 ? 1 : -1;
+    const M = this.model('skitterer');
+    if (M) { this.legs = [0, 1, 2, 3, 4, 5].map((i) => M['leg' + i]); this.legBase = this.legs.map((l) => l.rotation.y); return; }
     const shell = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), inkMaterial({ color: 0xd99a5b, space: 'object' }));
     shell.scale.set(1, 0.7, 1.25); shell.position.y = 0.25;
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 1.2), inkMaterial({ color: 0x7b4a35, space: 'object' }));
@@ -123,7 +137,8 @@ export class Skitterer extends Enemy {
     this.t += dt;
     if (!this.baseUpdate(dt)) return;
     const d = this.distToPlayer(), toP = this.yawToPlayer(), aggr = this.mods.aggr;
-    const legWave = (sp) => this.legs.forEach((l, i) => { l.rotation.y = Math.sin(this.t * sp + i * 1.7) * 0.4; });
+    // tripod gait: legs 0,2,4 vs 1,3,5 alternate; swing forward/back plus a lift on the swing phase
+    const legWave = (sp) => this.legs.forEach((l, i) => { const ph = this.t * sp + ((i + (i < 3 ? 0 : 1)) % 2) * Math.PI; l.rotation.y = Math.sin(ph) * 0.35 * (i < 3 ? 1 : -1); l.rotation.z = Math.max(0, Math.cos(ph)) * 0.25 * (i < 3 ? -1 : 1); });
     switch (this.state) {
       case 'stalk': {
         this.cd -= dt;
@@ -175,6 +190,8 @@ export class Sentinel extends Enemy {
   constructor(sys, def, mods) {
     super(sys, def, mods);
     this.init(95, 0.75, 2.4); this.poise = 42; this.knockScale = 0.35;
+    const M = this.model('sentinel');
+    if (M) { this.legs = [M.legL, M.legR]; this.arms = [M.armL, M.armR]; this.shield = M.armL; return; }
     const stone = inkMaterial({ color: 0xb79a86, flat: true, space: 'object' });
     const dark = inkMaterial({ color: 0x6d5a5e, flat: true, space: 'object' });
     const torso = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.1, 0.8), stone); torso.position.y = 1.45;
@@ -250,6 +267,11 @@ export class Caster extends Enemy {
   constructor(sys, def, mods) {
     super(sys, def, mods);
     this.init(40, 0.5, 1.9); this.poise = 16; this.knockScale = 1; this.hover = 0.5;
+    this.strafe = Math.random() < 0.5 ? 1 : -1;
+    this.glyph = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.04, 4, 32), new THREE.MeshBasicMaterial({ color: 0xe0405a, transparent: true, opacity: 0.9 }));
+    this.glyph.rotation.x = Math.PI / 2; this.glyph.position.y = 0.1; this.glyph.visible = false; this.glyph.layers.set(FX_LAYER);
+    const M = this.model('caster');
+    if (M) { this.orb = M.orb; this.arms = [M.armL, M.armR]; this.body.add(this.glyph); return; }
     const robe = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.6, 8, 1, true), inkMaterial({ color: 0x7a5aa8, space: 'object' }));
     robe.position.y = 0.8;
     const hood = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.6, 8), inkMaterial({ color: 0x4a3470, space: 'object' })); hood.position.y = 1.85;
@@ -268,6 +290,13 @@ export class Caster extends Enemy {
   update(dt) {
     this.t += dt;
     this.body.position.y = Math.sin(this.t * 2.2) * 0.12;
+    if (this.arms) {   // orb hovers above the open hands; hands lift as it charges a cast
+      this.orb.userData.y0 ??= this.orb.position.y;
+      this.orb.position.y = this.orb.userData.y0 + Math.sin(this.t * 3.1) * 0.05;
+      this.orb.rotation.y += dt * 2.4; this.orb.rotation.x += dt * 1.3;
+      const lift = this.state === 'windup' ? -0.55 : -0.08 + Math.sin(this.t * 2.2 + 1) * 0.06;
+      for (const a of this.arms) a.rotation.x += (lift - a.rotation.x) * Math.min(1, dt * 8);
+    }
     if (!this.baseUpdate(dt)) return;
     const d = this.distToPlayer(), toP = this.yawToPlayer(), aggr = this.mods.aggr;
     this.turnTo(toP, 5, dt);
@@ -321,6 +350,9 @@ export class Warden extends Enemy {
   constructor(sys, def, mods) {
     super(sys, def, mods);
     this.init(440, 1.1, 3.8); this.poise = 150; this.knockScale = 0.12; this.isElite = true; this.name = 'The Glass Warden';
+    this.state = 'idle'; this.combo = 0; this.phase = 1; this.summoned = false;
+    const M = this.model('warden');
+    if (M) { this.legs = [M.legL, M.legR]; this.bladeArm = M.bladeArm; this.offArm = M.offArm; return; }
     const stone = inkMaterial({ color: 0xc9b2a0, flat: true, space: 'object' });
     const dark = inkMaterial({ color: 0x5a4650, flat: true, space: 'object' });
     const glass = inkMaterial({ color: 0x9fd6e6, flat: true, space: 'object', hatchScale: 0.6 });

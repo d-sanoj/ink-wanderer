@@ -147,15 +147,22 @@ export function patchInk(m, { ripples = false, space = 'world', hatchScale = 1 }
 }
 
 /** Convert every material in a loaded model to the ink toon look, keeping colour + map. */
-export function inkify(object3d) {
+export function inkify(object3d, { hatchScale = 1 } = {}) {
+  const made = new Map();
   object3d.traverse((o) => {
     if (!o.isMesh) return;
     const convert = (src) => {
-      const m = new THREE.MeshToonMaterial({
-        color: src.color ?? 0xffffff, map: src.map ?? null, gradientMap: getGradientMap(),
-        transparent: false,
-      });
-      return patchInk(m, { space: 'object' });
+      if (made.has(src)) return made.get(src);
+      const emissive = src.emissive && (src.emissive.r + src.emissive.g + src.emissive.b) > 0.01;
+      // glowing parts (eyes, lantern, crystals) stay unlit so they read as light sources
+      const m = emissive ? new THREE.MeshBasicMaterial({ color: src.emissive.clone().multiplyScalar(1.15) })
+        : patchInk(new THREE.MeshToonMaterial({
+          color: src.color ?? 0xffffff, map: src.map ?? null, gradientMap: getGradientMap(),
+          vertexColors: !!src.vertexColors, transparent: false, side: src.side ?? THREE.FrontSide,
+        }), { space: 'object', hatchScale });
+      m.name = src.name;
+      made.set(src, m);
+      return m;
     };
     o.material = Array.isArray(o.material) ? o.material.map(convert) : convert(o.material);
     o.castShadow = true; o.receiveShadow = true;

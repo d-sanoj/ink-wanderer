@@ -1,0 +1,13 @@
+import { chromium } from 'playwright';
+import fs from 'fs'; import os from 'os'; import path from 'path';
+const root = path.join(os.homedir(), '.cache/ms-playwright');
+const d = fs.readdirSync(root).filter((x) => x.startsWith('chromium-')).sort().reverse()[0];
+const browser = await chromium.launch({ executablePath: path.join(root, d, 'chrome-linux64/chrome'), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage();
+page.on('console', (m) => console.log('[c]', m.text().slice(0, 300)));
+page.on('response', (r) => { if (r.status() >= 400) console.log(r.status(), r.url()); });
+await page.goto('http://localhost:5199/' + process.argv[2]);
+await page.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 90000 });
+await page.waitForTimeout(+(process.env.WAIT ?? 500));
+if (process.argv[3]) console.log(await page.evaluate(process.argv[3]));
+await browser.close();

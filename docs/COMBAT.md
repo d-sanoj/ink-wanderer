@@ -32,15 +32,15 @@ All tuning numbers live in code, not in this doc:
 
 Only a limited number of enemies may attack at the same time (attack tokens: 1 Easy, 2 Normal, 3 Hard), which keeps group fights readable.
 
-## Encounter sequence: crash site → Sefra
+## Encounter sequence: crash site → old city gate
 
-| # | Id | Where | Who | Curve (hp / dmg / aggr) | Reward | Story tie |
+| # | Id | Where | Who | Curve (hp / dmg / aggr) | Reward | Notes |
 |---|---|---|---|---|---|---|
 | 1 | `skirmish` (tutorial) | Just north of the crash site | 2 skitterers | 0.7 / 0.5 / 0.6 | (none) | Teaches the moves with timed tips |
-| 2 | `ruins` (mixed) | Old ruins west of the colonnade | 2 skitterers + sentinel | 0.9 / 1.0 / 0.85 | **Heart container** | Bram warned "the ruins have teeth" |
-| 3 | `ambush` | Pilgrim road after the height wall | 2 casters on the dunes, then 2 skitterers + sentinel erupt from the sand | 1.0 / 1.0 / 1.0 | **Second Wind** (+40% stamina) | Only after the height-wall memory |
-| 4 | `warden` (elite) | Old toll stones, east of the camp | Glass Warden (+2 summoned skitterers at 50%) | 1.0 / 1.0 / 1.0 | **Charged Slash** | The toll-keeper of the post road |
-| 5 | `leviathan` (boss) | The Drowned Road, west of the camp | The Dune Leviathan | 1.0 / 1.0 / 1.0 (+ in-fight escalation) | Opens Sefra's gate | It swallowed the post riders, and Ila's letters |
+| 2 | `ruins` (mixed) | Old ruins west of the colonnade | 2 skitterers + sentinel | 0.9 / 1.0 / 0.85 | **Heart container** | Bram at the camp warns "the ruins have teeth" |
+| 3 | `ambush` | Pilgrim road after the height wall | 2 casters on the dunes, then 2 skitterers + sentinel erupt from the sand | 1.0 / 1.0 / 1.0 | **Second Wind** (+40% stamina) | Unlocks after passing the carved wall |
+| 4 | `warden` (elite) | Old toll stones, east of the camp | Glass Warden (+2 summoned skitterers at 50%) | 1.0 / 1.0 / 1.0 | **Charged Slash** | Guards the old toll stones |
+| 5 | `leviathan` (boss) | The Drowned Road, west of the camp | The Dune Leviathan | 1.0 / 1.0 / 1.0 (+ in-fight escalation) | Opens the old city gate | Three pairs of hooked mandibles, caged crown crystal |
 
 Encounters unlock in order. Each has a **checkpoint** just outside its trigger radius: dying ("The ink runs dry") fades out, resets that encounter and puts you back at the checkpoint with full hearts. Leaving the leash radius also resets the fight. Progress (cleared encounters, hearts, stamina, charged slash, checkpoint) is saved to localStorage.
 
@@ -56,7 +56,7 @@ Aggression shortens telegraphs and cooldowns, speeds up movement, and makes cast
 
 ## The Dune Leviathan
 
-* **Intro cinematic:** the sand breathes, the worm erupts, roars, and the title card reads *"It swallowed the post road, and every rider on it."* Moth: the riders' lanterns are still burning inside it.
+* **Intro cinematic:** the sand breathes, the worm erupts, roars, and the title card reads *"Lord of the Drowned Road."* Moth points out the glowing lanterns in its back.
 * **Phase I (100–66%)**
   * **Slam:** rears back, a red ring tracks your feet and then locks. It crashes down (unblockable) and leaves its **head stuck** for about 4 s, the main damage window (head ×1.6).
   * **Sweep:** the head drops low and a ring marks the danger zone; it sweeps around its burrow. Jump it or roll through.
@@ -65,9 +65,18 @@ Aggression shortens telegraphs and cooldowns, speeds up movement, and makes cast
 * **Phase II (66–33%)** adds **burrow & erupt:** it dives, a dust mound hunts you, a ring fills, and it erupts beneath you (launch). Spit volleys double.
 * **Phase transition (33%):** roar, **ink pools** sink into the sand and slow you down, storm grade.
 * **Phase III (33–0%):** faster everything, triple spit volleys, shorter stuck windows.
-* **Weak points:** three post-rider **lanterns** in its back (×2.2 damage). When the body sags after a slam you can reach them. Each lantern freed takes 7% of its max HP and plays a chime.
-* **Finisher:** at 0 HP it collapses and a **QTE** appears (2.6 s, slow motion). Success plays the finisher cinematic: Wren runs up and shatters the crown lantern, the worm dissolves into ink and sand, and the post bags spill out. If you miss, it shrugs you off and fights on with 6% HP.
-* **Ending tie-in:** among the post are two years of letters addressed to Wren. *"The last one isn't in Ila's hand."* The gate of Sefra opens up the dusk ending.
+* **Weak points:** three swallowed **lanterns** in its back (×2.2 damage). When the body sags after a slam you can reach them. Each lantern freed takes 7% of its max HP and plays a chime.
+* **Finisher:** at 0 HP it collapses and a **QTE** appears (2.6 s, slow motion). Success plays the finisher cinematic: Wren runs up and shatters the crown lantern, the worm dissolves into ink and sand, and the swallowed lanterns rise out of the sand. If you miss, it shrugs you off and fights on with 6% HP.
+* **After the fight:** the old city gate opens and the objective switches to free roam.
+
+## Character models
+
+Enemy and boss visuals are Blender models (`tools/blender/build_enemies.py`, `build_leviathan.py`) made of named pivot
+nodes that the AI above animates directly, so timings and hitboxes didn't change:
+skitterer `leg0..leg5` (tripod gait), sentinel `legL/legR/armL/armR` (shield on `armL`), caster `armL/armR/orb`,
+warden `legL/legR/bladeArm/offArm`, leviathan head `jaw0..jaw5_hinge` (three mandible pairs opened by `jaw`) and a
+unit body segment scaled per ring. Meshes using the material `eye` are swapped for the runtime telegraph material
+(amber idle, red wind-up). See [CHARACTERS.md](CHARACTERS.md).
 
 ## Testing hooks
 

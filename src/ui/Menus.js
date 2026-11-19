@@ -24,6 +24,8 @@ export class PauseMenu {
     bind('s-outlines', 'outlines');
     bind('s-hatching', 'hatching');
     bind('s-difficulty', 'difficulty');
+    bind('s-minimap', 'minimap'); bind('s-northup', 'northUp'); bind('s-compass', 'compass');
+    bind('s-guidefx', 'guideFx'); bind('s-autohint', 'autoHint');
   }
   get open() { return !this.el.classList.contains('hidden'); }
   show() { this.el.classList.remove('hidden'); document.getElementById('p-resume').focus(); }

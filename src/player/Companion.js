@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { inkMaterial } from '../render/inkMaterial.js';
+import { instance, hasModel } from '../models/assets.js';
 
 /**
  * "Moth": the paper-moth companion. Floats at the traveller's shoulder.
@@ -11,7 +12,14 @@ export class Companion {
     this.root = new THREE.Object3D(); this.root.name = 'companion';
     this.modelSlot = new THREE.Group(); this.root.add(this.modelSlot);
     scene.add(this.root);
-    this.placeholder = this._build(); this.modelSlot.add(this.placeholder);
+    const inst = hasModel('moth') ? instance('moth') : null;
+    if (inst) {
+      // moth.glb (tools/blender/build_props.py): folded-paper body, two wing pairs, brass lens, lantern
+      inst.scene.scale.setScalar(1.6);
+      this.modelSlot.add(inst.scene);
+      this.parts = { wl: [inst.nodes.wingF_L, inst.nodes.wingH_L], wr: [inst.nodes.wingF_R, inst.nodes.wingH_R], lantern: inst.nodes.lantern, body: inst.nodes.body };
+      this.placeholder = null;
+    } else { this.placeholder = this._build(); this.modelSlot.add(this.placeholder); }
     this.vel = new THREE.Vector3();
     this.override = null;
     this.visible = true;
@@ -67,6 +75,20 @@ export class Companion {
       const yaw = Math.atan2(dir.x, dir.z);
       let d = yaw - this.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
       this.root.rotation.y += d * (1 - Math.exp(-6 * dt));
+    }
+    if (this.parts) {
+      const fast = this.vel.length() > 1;
+      const ph = this.t * (fast ? 24 : 11);
+      const f = 0.25 + Math.sin(ph) * (fast ? 0.7 : 0.5);
+      const h = 0.15 + Math.sin(ph - 0.7) * (fast ? 0.55 : 0.35);   // hind wings lag the fore wings
+      this.parts.wl[0].rotation.z = f; this.parts.wr[0].rotation.z = -f;
+      if (this.parts.wl[1]) { this.parts.wl[1].rotation.z = h; this.parts.wr[1].rotation.z = -h; }
+      this.parts.body.rotation.x = THREE.MathUtils.clamp(this.vel.length() * 0.06, 0, 0.45) + Math.sin(ph) * 0.03;
+      this.parts.body.position.y = Math.sin(ph) * 0.012;
+      // lantern swings on its chain, lagging the motion
+      const lz = THREE.MathUtils.clamp(-this.vel.x * 0.05, -0.5, 0.5), lx = THREE.MathUtils.clamp(this.vel.z * 0.05, -0.5, 0.5);
+      this.parts.lantern.rotation.x += (lx + Math.sin(this.t * 2.7) * 0.08 - this.parts.lantern.rotation.x) * Math.min(1, dt * 5);
+      this.parts.lantern.rotation.z += (lz - this.parts.lantern.rotation.z) * Math.min(1, dt * 5);
     }
     if (this.placeholder) {
       const f = 0.35 + Math.sin(this.t * (this.vel.length() > 1 ? 26 : 13)) * 0.55;

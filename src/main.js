@@ -23,7 +23,14 @@ import { inkHatchUniforms } from './render/inkMaterial.js';
 import { Save } from './core/Save.js';
 import { PauseMenu } from './ui/Menus.js';
 import { Npc, NPC_DEFS, dialogueScene } from './npc/Npc.js';
+import { surveyWorld } from './nav/survey.js';
+import { Landmarks, LANDMARKS, POIS } from './world/landmarks.js';
+import { MapUI } from './ui/MapUI.js';
+import { Guide } from './nav/Guide.js';
+import { ENCOUNTERS } from './combat/encounters.js';
+import { renderPaperMap } from './ui/inkmap.js';
 import { CombatSystem } from './combat/CombatSystem.js';
+import { preloadModels } from './models/assets.js';
 
 const FALL_LINES = [
   'The ground was further down than it looked.',
@@ -35,7 +42,7 @@ async function boot() {
   const params = new URLSearchParams(location.search);
   const canvas = document.getElementById('game');
   const ink = new InkRenderer(canvas);
-  const physics = await Physics.create();
+  const [physics] = await Promise.all([Physics.create(), preloadModels()]);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, 1, 0.1, 900);
@@ -56,8 +63,13 @@ async function boot() {
   const world = new World(scene, physics);
   const setpieces = buildSetpieces(world);
   const decor = new Decor(world);
+  const landmarks = new Landmarks(world, decor);
   const mergeInfo = mergeStatics(scene);
   console.info(`static meshes merged: ${mergeInfo.before} -> ${mergeInfo.after} draw calls`);
+  const tSv = performance.now();
+  const survey = surveyWorld(physics);
+  const paperMap = renderPaperMap(survey);
+  console.info(`world survey + paper map: ${Math.round(performance.now() - tSv)} ms`);
   const env = new Environment({ sun, hemi, ink, lamp: (v) => { setpieces.lantern.level = v; } });
   sunDir.copy(env.sunDir);
   const player = new Player(scene);
@@ -114,6 +126,99 @@ async function boot() {
   game.combat = combat; game.hud = hud; game.ui = ui;
   if (params.has('nocombat') || params.has('notriggers')) combat.enabled = false;
 
+  // ---- navigation: minimap + compass + full map, guiding wind, points of interest ----
+  const mapUI = new MapUI({ paperMap, landmarks: LANDMARKS, pois: POIS, roads: landmarks.road });
+  const guide = new Guide({ scene, survey, companion, audio, grass: landmarks.grass });
+  const explore = { shards: 0, shrineCd: {} };
+  guide.onSoftHint = () => { if (mode === 'play') hud.toast('Moth tugs at the wind \u2014 this way. (hold G)', 2.8); };
+  const CACHE_GIFTS = ['A heart shard, warm as a coal.', 'Another heart shard. It hums.'];
+  /** Where the guide, compass and minimap point: the next unlocked fight, the mural, the gate, then unfound places. */
+  function objectiveTarget() {
+    if (combat.inCombat) return null;
+    const p = controller.pos;
+    if (combat.enabled) {
+      if (combat.progress.cleared.includes('ruins') && !story.flags.has('heightWall:done')) return { x: SPOTS.muralStand.x, z: SPOTS.muralStand.z, label: 'The carved height wall' };
+      const e = combat.nextEncounter();
+      if (e) return { x: e.center[0], z: e.center[1], label: e.title };
+      if (!story.flags.has('gate')) return { x: SPOTS.gateStand.x, z: SPOTS.gateStand.z, label: 'The Lantern Gate' };
+    }
+    let best = null, bd = Infinity;
+    for (const q of POIS) {
+      if (q.found || q.kind === 'shrine') continue;
+      const d = Math.hypot(q.x - p.x, q.z - p.z);
+      if (d < bd) { bd = d; best = q; }
+    }
+    return best ? { x: best.x, z: best.z, label: best.kind === 'cache' ? 'A hidden cache' : best.name } : null;
+  }
+  function refreshMarkers() {
+    const m = [];
+    const next = combat.enabled ? combat.nextEncounter() : null;
+    for (const e of ENCOUNTERS) {
+      if (!combat.enabled) break;
+      const cleared = combat.progress.cleared.includes(e.id);
+      if (cleared) { m.push({ x: e.checkpoint[0], z: e.checkpoint[2], icon: 'checkpoint', label: 'Checkpoint' }); continue; }
+      const unlocked = !e.requires || story.flags.has(e.requires);
+      if (unlocked) m.push({ x: e.center[0], z: e.center[1], icon: e.kind === 'boss' || e.kind === 'miniboss' ? 'boss' : 'encounter', label: e.title, edge: e === next });
+    }
+    for (const n of npcs) m.push({ x: n.position.x, z: n.position.z, icon: 'npc', label: n.name });
+    mapUI.markers = m;
+  }
+  let navT = 0, navTarget = null, guideNagged = 0;
+  function updateNav(dt) {
+    const p = controller.pos;
+    navT -= dt;
+    if (navT <= 0) {
+      navT = 0.25;
+      navTarget = mode === 'play' ? objectiveTarget() : null;
+      mapUI.objective = navTarget;
+      refreshMarkers();
+      if (mode === 'play') {
+        mapUI.reveal(p.x, p.z, 34);
+        for (const l of LANDMARKS) if (!mapUI.discovered.has(l.id) && Math.hypot(l.x - p.x, l.z - p.z) < (l.far ? 30 : 26)) {
+          mapUI.discovered.add(l.id); hud.toast('Discovered: ' + l.name, 2.4); audio.cue('flutter');
+        }
+      }
+    }
+    if (mode !== 'play') return;
+    // lookouts, shrines, caches
+    let cache = null;
+    for (const q of POIS) {
+      const d = Math.hypot(q.x - p.x, q.z - p.z);
+      if (q.kind === 'lookout' && !q.found && d < q.r + 0.8 && p.y > q.y - 1.2) {
+        q.found = true; mapUI.reveal(q.x, q.z, q.reveal); audio.cue('chime');
+        hud.toast(`${q.name}: the land below unfolds on your map.`, 3.2);
+      } else if (q.kind === 'shrine' && d < q.r + 0.6) {
+        if (!q.found) { q.found = true; mapUI.reveal(q.x, q.z, 50); }
+        if ((explore.shrineCd[q.id] ?? 0) < time && combat.pc.hp < combat.pc.maxHearts * 2) {
+          explore.shrineCd[q.id] = time + 30; combat.pc.hp = combat.pc.maxHearts * 2; combat.pc.stamina = combat.pc.staminaMax;
+          audio.cue('chime'); hud.toast(`${q.name}: the wind mends you.`, 2.6);
+        }
+      } else if (q.kind === 'cache' && !q.found && d < 1.9) cache = q;
+    }
+    if (cache && !promptEl.classList.contains('show')) {
+      promptEl.classList.add('show'); promptEl.innerHTML = '<b>E</b>Open the cache';
+      if (input.consumeToggle('KeyE') || input.consumeToggle('PadY')) openCache(cache);
+    }
+  }
+  function openCache(q) {
+    q.found = true; if (q.obj) q.obj.visible = false;
+    explore.shards++;
+    audio.combat('reward');
+    if (explore.shards % 3 === 0) {
+      combat.progress.hearts++; combat.pc.maxHearts = combat.progress.hearts; combat.pc.hp = combat.pc.maxHearts * 2;
+      hud.toast('Three heart shards fuse \u2014 one more heart!', 3.2);
+    } else hud.toast(`${CACHE_GIFTS[(explore.shards % 3) - 1]} (${explore.shards % 3}/3)`, 2.8);
+    saveGame();
+  }
+  const exploreSave = () => ({ fog: mapUI.saveFog(), disc: [...mapUI.discovered], found: POIS.filter((q) => q.found).map((q) => q.id), shards: explore.shards });
+  const exploreLoad = (x) => {
+    mapUI.loadFog(x?.fog); mapUI.discovered = new Set(x?.disc ?? []); explore.shards = x?.shards ?? 0;
+    const f = new Set(x?.found ?? []);
+    for (const q of POIS) { q.found = f.has(q.id); if (q.obj) q.obj.visible = !q.found; }
+  };
+  const openMap = () => { if (mode !== 'play' || combat.inCombat) return; mode = 'map'; mapUI.toggle(true); if (document.pointerLockElement) document.exitPointerLock(); audio.cue('flutter'); };
+  const closeMap = () => { if (mode !== 'map') return; mapUI.toggle(false); mode = 'play'; input.requestLock(); };
+
   // ---- settings, save / load, pause ----
   let settings = Save.settings();
   const applySettings = (st) => {
@@ -123,6 +228,8 @@ async function boot() {
     ink.uniforms.uShowOutlines.value = st.outlines ? 1 : 0;
     inkHatchUniforms.uHatchOn.value = st.hatching ? 1 : 0;
     game.difficulty = st.difficulty; combat?.setDifficulty(st.difficulty);
+    Object.assign(mapUI.settings, { minimap: st.minimap, northUp: st.northUp, compass: st.compass });
+    guide.enabledFx = st.guideFx; guide.autoHint = st.autoHint;
   };
   const saveGame = () => {
     if (mode === 'title') return;
@@ -130,7 +237,7 @@ async function boot() {
       flags: [...story.flags], pos: controller.safePos.toArray(), facing: controller.facing,
       env: env.name, objective: document.getElementById('objective').textContent,
       npcTalks: Object.fromEntries(npcs.map((n) => [n.def.id, n.talkIndex])),
-      progress: combat.progress,
+      progress: combat.progress, explore: exploreSave(),
     });
   };
   const loadGame = (data) => {
@@ -141,6 +248,7 @@ async function boot() {
     ui.setObjective(data.objective || '');
     for (const n of npcs) n.talkIndex = data.npcTalks?.[n.def.id] ?? 0;
     combat.applyProgress(data.progress);
+    exploreLoad(data.explore);
     tpc.yaw = controller.facing + Math.PI; tpc.pitch = -0.2;
     tpc.snap(controller.renderFeet(1, new THREE.Vector3()));
     companion.place(p.clone().add(new THREE.Vector3(0.8, 1.2, 0)));
@@ -187,20 +295,20 @@ async function boot() {
     const data = Save.load(); if (!data) return;
     audio.start(); hud.hideTitle(); loadGame(data); mode = 'play'; input.requestLock();
   });
-  const newGame = () => {
+  // No story: New Game drops you straight into play by the glider wreck.
+  const startPlay = (fresh) => {
     if (mode !== 'title') return;
-    Save.clear();
-    combat.applyProgress(null);
-    audio.start();
-    hud.hideTitle();
-    story.start('opening');
-  };
-  const freeRoam = () => {
-    if (mode !== 'title') return;
+    if (fresh) { Save.clear(); combat.applyProgress(null); exploreLoad(null); }
     audio.start(); hud.hideTitle(); story.flags.add('opening'); story.flags.add('opening:done');
-    mode = 'play'; tpc.yaw = 0; tpc.pitch = -0.22; input.requestLock();
-    ui.setObjective('Walk home to Sefra. Follow the old colonnade.');
+    const w = SPOTS.wake, p = new THREE.Vector3(w.x, heightAt(w.x, w.z) + 1.2, w.z);
+    controller.teleport(p); controller.safePos.copy(p); controller.facing = Math.PI * 0.85;
+    env.set('noon', 0);
+    mode = 'play'; tpc.yaw = controller.facing + Math.PI; tpc.pitch = -0.22; tpc.snap(p);
+    input.requestLock();
+    ui.setObjective(combat.enabled ? 'Explore the Pink Sands. Follow the old colonnade.' : 'Free roam the Pink Sands.');
   };
+  const newGame = () => startPlay(true);
+  const freeRoam = () => startPlay(false);
   document.getElementById('btn-new').addEventListener('click', (e) => { e.stopPropagation(); newGame(); });
   document.getElementById('btn-explore').addEventListener('click', (e) => { e.stopPropagation(); freeRoam(); });
   canvas.addEventListener('click', () => { if (mode === 'play') input.requestLock(); });
@@ -208,7 +316,7 @@ async function boot() {
 
   // ---- debug / screenshot hooks ----
   //   ?play               skip title, free roam      ?pos=x,y,z  ?cam=yaw,pitch,dist
-  //   ?scene=opening&at=12  start a cutscene (optionally fast-forward to t=12s)
+  //   ?scene=bossIntro    (story cutscenes were removed; only combat cinematics exist)
   if (params.has('play')) { mode = 'play'; hud.hideTitle(); story.flags.add('opening'); story.flags.add('opening:done'); }
   if (params.has('notriggers')) story.volumes.length = 0;
   if (params.has('pos')) { const [x, y, z] = params.get('pos').split(',').map(Number); controller.teleport(new THREE.Vector3(x, Math.max(y, heightAt(x, z) + 1.2), z)); }
@@ -223,7 +331,7 @@ async function boot() {
     combat.applyProgress(null);
   }
   if (params.has('diff')) combat.setDifficulty(params.get('diff'));
-  window.__game = { combat, npcs, saveGame, loadGame, pause, resume, menu, env, decor, mergeInfo, scene, camera, controller, tpc, player, companion, physics, world, ink, input, hud, story, cutscenes, ui, audio, THREE, SPOTS, get mode() { return mode; } };
+  window.__game = { mapUI, guide, explore, objectiveTarget, openCache, openMap, closeMap, POIS, LANDMARKS, survey, paperMap, landmarks, combat, npcs, saveGame, loadGame, pause, resume, menu, env, decor, mergeInfo, scene, camera, controller, tpc, player, companion, physics, world, ink, input, hud, story, cutscenes, ui, audio, THREE, SPOTS, get mode() { return mode; } };
 
   // ---- loop ----
   const timer = new THREE.Timer();
@@ -271,19 +379,6 @@ async function boot() {
     else if (!co.forceVel) updateFacing(dt);
   }
 
-  // deterministic fast-forward for screenshots of cutscene frames
-  if (params.has('scene')) {
-    hud.hideTitle();
-    story.flags.add('opening');
-    story.start(params.get('scene'));
-    const at = Number(params.get('at') ?? 0);
-    for (let t = 0; t < at; t += DT) {
-      stepPhysics(DT); physics.syncMeshes(1);
-      controller.renderFeet(1, feet); player.root.position.copy(feet); player.root.rotation.y = controller.facing;
-      player.update(DT, motion()); cutscenes.update(DT); companion.update(DT, player.root, camera); ui.update(DT); env.update(DT);
-    }
-  }
-
   function frame() {
     timer.update();
     const dt = Math.min(timer.getDelta(), 0.1);
@@ -291,6 +386,12 @@ async function boot() {
     input.poll(dt);
     if (input.consumeToggle('KeyF')) hud.toggleFps();
     if (input.consumeToggle('KeyH')) hud.toggleHint();
+    if (input.consumeToggle('KeyM')) { if (mode === 'play') openMap(); else if (mode === 'map') closeMap(); }
+    if (mode === 'map') {
+      if (input.consumeToggle('Escape') || input.consumeToggle('KeyP') || input.consumeToggle('Pause') || input.consumeToggle('PadB')) closeMap();
+      mapUI.update(dt, { pos: controller.pos, facing: controller.facing, camHeading: -tpc.yaw, visible: false });
+      ink.render(scene, camera, sunDir, time); requestAnimationFrame(frame); return;
+    }
     if (input.consumeToggle('KeyO')) ink.uniforms.uShowOutlines.value ^= 1;
     if (input.consumeToggle('KeyR') && mode === 'play') { controller.teleport(controller.safePos); hud.flashFade(0.5); }
     if (input.consumeToggle('KeyP') || input.consumeToggle('Pause') || input.consumeToggle('Escape')) { if (mode === 'play') pause(); else if (mode === 'paused') resume(); }
@@ -301,7 +402,7 @@ async function boot() {
     promptEl.classList.toggle('show', !!near);
     if (near) promptEl.innerHTML = `<b>E</b>Talk to ${near.name}`;
     const talk = !!near && input.consumeToggle('KeyE');
-    if (near && talk && mode === 'play') game.playCutscene(dialogueScene(near, near.nextTalk(), player.root));
+    if (near && talk && mode === 'play') { const who = near; who.talking = true; game.playCutscene(dialogueScene(who, who.nextTalk(), player.root), () => { who.talking = false; }); }
     if (mode === 'play') { autosave += dt; if (autosave > 20 && !combat.inCombat) { autosave = 0; saveGame(); } }
     if (mode === 'play') { computeMove(); combat.handleInput(moveWorld); } else { input.consumeToggle('Mouse0'); input.consumeToggle('Mouse2'); }
 
@@ -332,6 +433,7 @@ async function boot() {
     controller.renderFeet(alpha, feet);
     player.root.position.copy(feet);
     player.root.rotation.y = controller.facing;
+    player.setArmed(combat.inCombat || combat.pc.state !== 'free');
     player.setAnimState(combat.pc.animState() ?? controller.animState());
     player.update(dt, motion());
 
@@ -349,6 +451,14 @@ async function boot() {
     companion.update(dt, player.root, camera);
     for (const n of npcs) n.update(dt, controller.pos);
     if (mode === 'play') story.update(controller.pos);
+    updateNav(dt);
+    {
+      const playing = mode === 'play' && !combat.inCombat;
+      const holding = playing && input.guideHeld;
+      if (holding && !navTarget && time > guideNagged) { guideNagged = time + 3; hud.toast('The wind is still. Nothing left to find here.', 2.2); }
+      guide.update(dt, { objective: playing ? navTarget : null, pos: controller.pos, holding, playing, camera });
+      mapUI.update(dt, { pos: controller.pos, facing: controller.facing, camHeading: -tpc.yaw, visible: mode === 'play' });
+    }
     dustTimer -= dt;
     if (controller.grounded && controller.horizontalSpeed > 6 && dustTimer <= 0) { dust.burst(feet, 1); dustTimer = 0.22; }
     dust.update(dt);
@@ -360,6 +470,7 @@ async function boot() {
 
     env.update(dt); sunDir.copy(env.sunDir);
     world.update(time);
+    landmarks.update(time);
     decor.update(dt, time, feet, controller.facing, mode !== 'title' && controller.grounded && Math.abs(feet.y - heightAt(feet.x, feet.z)) < 0.25 && controller.horizontalSpeed > 0.5, camera);
     updateSetpieces(setpieces, dt, time, camera);
     hud.update(dt); ui.update(dt);
