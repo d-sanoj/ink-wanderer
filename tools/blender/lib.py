@@ -317,3 +317,37 @@ def consolidate(root):
         meshes = [c for c in n.children if c.type == 'MESH']
         if len(meshes) > 1:
             j = join(meshes, n.name + '_mesh')
+
+def node(name, loc=(0, 0, 0), parent=None):
+    """Empty used as an animation pivot (exported as a glTF node)."""
+    e = bpy.data.objects.new(name, None)
+    bpy.context.scene.collection.objects.link(e)
+    if parent: e.parent = parent
+    e.location = Vector(loc) - (world_pos(parent) if parent else Vector())
+    return e
+
+def world_pos(o):
+    p = Vector(); x = o
+    while x: p += x.location; x = x.parent
+    return p
+
+def put(pivot, *meshes, name=None):
+    """Parent meshes (built in world space) under pivot, joined into one mesh."""
+    ms = [m for m in meshes if m is not None]
+    if not ms: return None
+    m = join(ms, name or (pivot.name + '_mesh')) if len(ms) > 1 else ms[0]
+    off = world_pos(pivot)
+    m.data.transform(Matrix.Translation(-off))
+    m.parent = pivot
+    return m
+
+def paint_by(o, fn):
+    """Set face material_index = fn(face_center) (materials must already be appended)."""
+    for p in o.data.polygons:
+        p.material_index = fn(p.center)
+    return o
+
+def add_mat(o, *ms):
+    for m in ms:
+        if m.name not in [x.name for x in o.data.materials]: o.data.materials.append(m)
+    return o
