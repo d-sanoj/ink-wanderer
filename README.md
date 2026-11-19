@@ -24,7 +24,7 @@ Title screen: **New Game** drops you straight into play by the glider wreck (no 
 order: tutorial skirmish, the ruins, the pilgrim-road ambush, the Glass Warden, then the Dune Leviathan on the
 Drowned Road, which unblocks the old city gate. **Continue** resumes your save; **Free Roam** starts without
 clearing it. **P / Esc / Start** opens the pause menu (volume, look sensitivity, invert Y, outlines,
-hatching, **difficulty Easy/Normal/Hard**). The full combat design is in [docs/COMBAT.md](docs/COMBAT.md).
+hatching, **difficulty Easy/Normal/Hard**, minimap on/off, minimap north-up, compass, guiding wind, auto hint). The full combat design is in [docs/COMBAT.md](docs/COMBAT.md).
 
 ![boss](docs/shots/62-boss-fight.jpg)
 
@@ -41,12 +41,27 @@ hatching, **difficulty Easy/Normal/Hard**). The full combat design is in [docs/C
 | Dodge roll | C or Alt | B | ROLL |
 | Block / parry | hold Q (tap just before a hit) | LB | |
 | Lock-on | Tab / middle mouse | R3 | |
-| Talk | E | Y | |
+| Talk / open cache | E | Y | |
+| Guiding wind (hold) | G | D-pad up | WIND (hold) |
+| Full map | M | Back / Select | MAP |
 | Pause | P / Esc | Start | |
 | Skip cinematic / dialogue | hold Space / Enter / E | hold A | hold JUMP |
-| Misc | F fps, O outlines, H hint, R unstuck | Select = hint | |
+| Misc | F fps, O outlines, H hint, R unstuck | | |
 
 ## What's in the slice
+- **Finding your way** (`src/ui/MapUI.js`, `src/nav/`): an inked paper minimap (rotates with the camera, or north-up)
+  with the player arrow, objective diamond, fights/bosses, checkpoints, pilgrims, lookouts, caches and landmarks; a
+  compass strip with N/E/S/W, landmark glyphs and the objective with its distance; **M** opens the full map with fog
+  of war that clears as you walk (lookout towers clear big areas). The map is drawn at load from a raycast survey of
+  every collider, so new buildings appear on it automatically. **Hold G** for the guiding wind: an A* path over the
+  same survey (walls, cliffs and steep slopes are avoided) is shown by inked paper streaks and blowing sand, nearby
+  grass bends along it, Moth flies ahead on the route and a whoosh + chime plays. If you wander for a while without
+  getting closer, a softer gust plays by itself (toggle in the pause menu).
+- **Landmarks** (`src/world/landmarks.js`): the Ninefold Citadel on the NE mesa (visible from spawn), Castle Varrow,
+  Fort Hollowmere, the Sun Bastion, three climbable lookout watchtowers, the Dry Bridge, gate arches, a pointing
+  colossus and a sleeping king's head, rock arches, wells, a riders' camp, three wind shrines (heal), hoodoo clusters,
+  paved post-roads with waystones, a distant skyline ring and grass/agave clusters. Seven hidden caches hold heart
+  shards (3 shards = +1 heart). Everything static is merged by material (~35 draw calls).
 - **World** (~300 x 300 m): procedural dune heightfield with wind ripples, 6 layered mesas, 8 mushroom rock towers,
   a ruins test course (step heights 0.2/0.35/0.55/0.8 m, ramps 18/32/44/56 deg, stairs, arches), a 14 m
   watchtower ramp for fall testing, the walled old city with a lit spire, scattered rocks, pushable crates and boulders.
@@ -114,7 +129,7 @@ tools/blender/            bpy build scripts: lib.py, humanoid.py, anims.py, buil
 gallery.html              character turntable/pose viewer (src/gallery.js)
 scripts/shots.mjs         headless screenshots (WebGL via SwiftShader)
 scripts/compare.sh        concept sheet vs model close-ups -> docs/shots/c-*.jpg
-scripts/playtest.mjs      22 automated movement, progression, save and combat checks
+scripts/playtest.mjs      35 automated movement, progression, save, combat, map and guide checks
 ```
 
 ### Rebuilding the characters
@@ -138,7 +153,7 @@ hatching. If a model is missing, the old procedural placeholder is used and a wa
 ## Tests
 ```bash
 npm run build && npm run preview &   # then:
-node scripts/playtest.mjs            # movement, ramps, falls, crates, progress volume, New Game, models loaded, NPC talk, pause, save/continue, attack, dodge i-frames, parry, death->checkpoint, boss intro
+node scripts/playtest.mjs            # movement, ramps, falls, crates, progress volume, New Game, models loaded, NPC talk, pause, save/continue, attack, dodge i-frames, parry, death->checkpoint, boss intro, minimap/compass, objective, guide path/streaks/Moth, Varrow routing, soft hint, full map, fog, lookout, caches/hearts, explore save
 node scripts/shots.mjs               # screenshots into shots/
 ```
 
