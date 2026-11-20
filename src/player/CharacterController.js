@@ -44,6 +44,9 @@ export class CharacterController {
     this.safeTimer = 0;
     this.respawning = 0;
     this.facing = 0;
+    this.prevFacing = 0;
+    this.animSpeed = 0;      // smoothed horizontal speed for animation (no per-step flicker)
+    this._loco = 'idle';     // locomotion state with hysteresis
     this.events = { onLand: null, onFatalFall: null, onJump: null };
     this.lastFall = 0;
   }
@@ -107,6 +110,9 @@ export class CharacterController {
     // NOTE: we intentionally do not feed the collision-resolved movement back into
     // vel.x/z on the ground: doing so kills Rapier's auto-step and ramp entry.
     this.actualSpeed = Math.hypot(mv.x, mv.z) / dt;
+    // contact jitter on the heightfield / auto-step makes the raw per-step speed noisy: smooth it for
+    // animation state + clip time-scale so walk/run do not flicker and clips do not stutter
+    this.animSpeed += (this.actualSpeed - this.animSpeed) * (1 - Math.exp(-14 * dt));
     if (!this.grounded && dt > 0) { // in the air, walls do absorb momentum
       const keep = 0.25;
       this.vel.x = this.vel.x * keep + (mv.x / dt) * (1 - keep);
@@ -159,16 +165,42 @@ export class CharacterController {
   }
 
   teleport(p) {
-    this.pos.copy(p); this.prevPos.copy(p);
+    this.pos.copy(p); this.prevPos.copy(p); this.animSpeed = 0; this._smoothY = undefined;
     this.vel.set(0, 0, 0);
     this.fallStartY = p.y;
     this.body.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
     this.body.setNextKinematicTranslation({ x: p.x, y: p.y, z: p.z });
   }
 
-  /** Interpolated feet position for rendering. */
+  /** Interpolated feet position for rendering (no smoothing; cameras / teleports use this). */
   renderFeet(alpha, out) {
     return out.lerpVectors(this.prevPos, this.pos, alpha).setY(out.y - this.feetOffset);
+  }
+
+  /**
+   * Feet position for the character model: interpolated between fixed steps, plus a short critically
+   * damped filter on Y while grounded so the capsule's contact offset / snap-to-ground on the heightfield
+   * and auto-steps don't make the body pop up and down.
+   */
+  visualFeet(alpha, dt, out) {
+    this.renderFeet(alpha, out);
+    const y = out.y;
+    if (this._smoothY === undefined || !this.grounded || Math.abs(y - this._smoothY) > 0.6) { this._smoothY = y; this._vy = 0; }
+    else {
+      const w = 22, x = this._smoothY - y;   // critically damped spring toward the physics height
+      this._vy += (-w * w * x - 2 * w * this._vy) * dt;
+      this._smoothY += this._vy * dt;
+      if (this._smoothY < y - 0.08) this._smoothY = y - 0.08;   // never sink visibly into the ground
+    }
+    out.y = this._smoothY;
+    return out;
+  }
+
+  /** Interpolated facing for rendering. */
+  renderFacing(alpha) {
+    let d = this.facing - this.prevFacing; d = Math.atan2(Math.sin(d), Math.cos(d));
+    if (Math.abs(d) > 1.2) return this.facing;   // scripted snap
+    return this.prevFacing + d * alpha;
   }
 
   get horizontalSpeed() { return this.actualSpeed ?? 0; }
@@ -176,9 +208,11 @@ export class CharacterController {
   animState() {
     if (this.landTimer > 0) return 'land';
     if (!this.grounded && this.timeSinceGrounded > 0.08) return this.vel.y > 0 ? 'jump' : 'fall';
-    const s = this.horizontalSpeed;
-    if (s > (this.cfg.walkSpeed + this.cfg.runSpeed) / 2 - 0.3) return 'run';
-    if (s > 0.6) return 'walk';
-    return 'idle';
+    const s = this.animSpeed, mid = (this.cfg.walkSpeed + this.cfg.runSpeed) / 2, L = this._loco;
+    // hysteresis: entering a faster state needs a clear margin, leaving it needs a clear drop
+    if (L === 'run') this._loco = s < mid - 0.8 ? (s > 0.4 ? 'walk' : 'idle') : 'run';
+    else if (L === 'walk') this._loco = s > mid + 0.1 ? 'run' : s < 0.35 ? 'idle' : 'walk';
+    else this._loco = s > mid + 0.1 ? 'run' : s > 0.7 ? 'walk' : 'idle';
+    return this._loco;
   }
 }

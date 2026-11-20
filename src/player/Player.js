@@ -8,7 +8,7 @@ import { instance, hasModel } from '../models/assets.js';
  * graph and animation state.
  *
  *   root (Object3D, at the feet, yaw = facing)
- *     └─ modelSlot (Group)  <- wren.glb (skinned, 18 clips) — built by tools/blender/build_wren.py
+ *     └─ modelSlot (Group)  <- heroine.glb (skinned, 18 clips) — tools/v4/build_girl.py (auto-rigged)
  *
  * Animation states come from CharacterController.animState() and PlayerCombat.animState().
  * Locomotion clips are speed-matched (feet stay planted), one-shots clamp on their last frame,
@@ -37,14 +37,16 @@ export class Player {
     this.listeners = new Set();
     this.armed = false;
     this.rig = null;
-    const inst = hasModel('wren') ? instance('wren') : null;
+    const pick = ['heroine', 'wren'].find((n) => hasModel(n));
+    const inst = pick ? instance(pick) : null;
     if (inst) this.setModel(inst.scene, inst.clips, {}, { inkStyle: false, nodes: inst.nodes });
     else { this.placeholder = this._buildPlaceholder(); this.modelSlot.add(this.placeholder); }
     // blade (separate prop so it can switch sockets)
-    const b = hasModel('blade') ? instance('blade') : null;
+    const bn = ['sword', 'blade'].find((n) => hasModel(n));
+    const b = bn ? instance(bn) : null;
     this.blade = b?.scene ?? null;
     if (this.blade) {
-      this.bladeTip = new THREE.Object3D(); this.bladeTip.position.set(0, 1.0, 0); this.blade.add(this.bladeTip);
+      this.bladeTip = new THREE.Object3D(); this.bladeTip.position.set(0, bn === 'sword' ? 0.78 : 1.0, 0); this.blade.add(this.bladeTip);
       this._socketBlade();
     }
     this.scarfVel = new THREE.Vector2(); this.scarfAng = new THREE.Vector2();

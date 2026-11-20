@@ -4,6 +4,7 @@ import { heightAt } from './terrain.js';
 import { PAL } from './world.js';
 import { FX_LAYER } from './setpieces.js';
 import { mulberry32 } from '../core/noise.js';
+import { hasProps, propMesh, placeProp } from './props.js';
 
 /**
  * Fills the Pink Sands with landmarks that double as navigation aids: the hero citadel on the
@@ -362,9 +363,19 @@ export class Landmarks {
     this.well(null, cx + 1, cz - 6);
     for (const [dx, dz] of [[3, -3], [-3, -2]]) this.box(cx + dx, heightAt(cx + dx, cz + dz) + 0.4, cz + dz, 0.8, 0.8, 0.8, PAL.crate, R(0, 1));
     this.decor?.banner(cx - 4, cz - 4, 6, C.gold);
+    if (hasProps()) this.campProps(cx, cz, 0.3);
     this.foot.push([cx, cz, 11]);
     this.mark('camp2', "Dune Riders' Camp", 'camp', cx, cz);
     POIS.push({ id: 'cache-camp', kind: 'cache', x: cx + 7, z: cz - 3 });
+  }
+  /** v5: tent, campfire, torches and pots from the props library around a camp centre. */
+  campProps(cx, cz, ry) {
+    const P = (n, dx, dz, o) => placeProp(this.scene, this.w.physics, n, cx + dx, cz + dz, o);
+    P('tent', -9, -2, { ry: ry + 1.2, s: 0.9 });
+    P('bonfire', 2.5, 3.5, { s: 0.75, col: null });
+    for (const [dx, dz] of [[-1, 6.5], [6, 0.5]]) P('torch', dx, dz, { s: 1.2, col: null });
+    for (const [dx, dz] of [[4.2, -3.6], [4.8, -2.8]]) P('pot', dx, dz, { s: 0.9, ry: dx, col: null });
+    this.foot.push([cx - 9, cz - 2, 4]);
   }
   shrine(name, x, z) {
     const b = this.base(x, z, 2);
@@ -488,10 +499,15 @@ export class Landmarks {
       if (p.kind !== 'cache') continue;
       const y = heightAt(p.x, p.z) - 0.05;
       const g = new THREE.Group(); g.position.set(p.x, y, p.z);
-      const body = new THREE.Mesh(urn, inkMaterial({ color: 0xc8643f, flat: true })); body.castShadow = true;
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.05, 6, 14), inkMaterial({ color: C.gold })); band.rotation.x = Math.PI / 2; band.position.y = 0.42;
       const sp = this.glow(0, 1.2, 0, 0xffd27a, 1.6); this.scene.remove(sp); sp.position.set(0, 1.2, 0);
-      g.add(body, band, sp); this.scene.add(g);
+      const chest = hasProps() ? propMesh('chest') : null; // v5: CGTrader chest (no collider: it hides once looted)
+      if (chest) { chest.scale.setScalar(1.15); chest.rotation.y = Math.atan2(-p.x, -p.z); g.add(chest, sp); }
+      else {
+        const body = new THREE.Mesh(urn, inkMaterial({ color: 0xc8643f, flat: true })); body.castShadow = true;
+        const band = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.05, 6, 14), inkMaterial({ color: C.gold })); band.rotation.x = Math.PI / 2; band.position.y = 0.42;
+        g.add(body, band, sp);
+      }
+      this.scene.add(g);
       p.obj = g; p.y = y;
       this.anim.push((t) => { if (!p.found) sp.material.opacity = 0.5 + Math.sin(t * 3 + p.x) * 0.35; });
     }

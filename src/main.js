@@ -5,7 +5,8 @@ import { InkRenderer } from './render/InkRenderer.js';
 import { inkUniforms } from './render/inkMaterial.js';
 import { World } from './world/world.js';
 import { buildSetpieces, updateSetpieces, SPOTS } from './world/setpieces.js';
-import { heightAt } from './world/terrain.js';
+import { heightAt, loadHeightmap } from './world/terrain.js';
+import { ENEMY_TYPES } from './combat/enemies.js';
 import { Dust } from './world/dust.js';
 import { Decor, mergeStatics } from './world/decor.js';
 import { Player } from './player/Player.js';
@@ -42,7 +43,7 @@ async function boot() {
   const params = new URLSearchParams(location.search);
   const canvas = document.getElementById('game');
   const ink = new InkRenderer(canvas);
-  const [physics] = await Promise.all([Physics.create(), preloadModels()]);
+  const [physics] = await Promise.all([Physics.create(), preloadModels(), loadHeightmap()]);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, 1, 0.1, 900);
@@ -55,7 +56,7 @@ async function boot() {
   const E = CONFIG.render.shadowExtent;
   Object.assign(sun.shadow.camera, { left: -E, right: E, top: E, bottom: -E, near: 1, far: 400 });
   sun.shadow.mapSize.set(CONFIG.render.shadowMapSize, CONFIG.render.shadowMapSize);
-  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06;
+  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.09;   // no acne / crawling on animated characters
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(0xbcd3f0, 0xf0b090, 1.25);
   scene.add(hemi);
@@ -331,19 +332,28 @@ async function boot() {
     combat.applyProgress(null);
   }
   if (params.has('diff')) combat.setDifficulty(params.get('diff'));
-  window.__game = { mapUI, guide, explore, objectiveTarget, openCache, openMap, closeMap, POIS, LANDMARKS, survey, paperMap, landmarks, combat, npcs, saveGame, loadGame, pause, resume, menu, env, decor, mergeInfo, scene, camera, controller, tpc, player, companion, physics, world, ink, input, hud, story, cutscenes, ui, audio, THREE, SPOTS, get mode() { return mode; } };
+  window.__game = { ENEMY_TYPES, mapUI, guide, explore, objectiveTarget, openCache, openMap, closeMap, POIS, LANDMARKS, survey, paperMap, landmarks, combat, npcs, saveGame, loadGame, pause, resume, menu, env, decor, mergeInfo, scene, camera, controller, tpc, player, companion, physics, world, ink, input, hud, story, cutscenes, ui, audio, THREE, SPOTS, get mode() { return mode; } };
 
   // ---- loop ----
   const timer = new THREE.Timer();
   timer.connect(document);
-  const fwd = new THREE.Vector3(), right = new THREE.Vector3(), feet = new THREE.Vector3();
+  const fwd = new THREE.Vector3(), right = new THREE.Vector3(), feet = new THREE.Vector3(), tmpFeet = new THREE.Vector3();
   const moveWorld = new THREE.Vector2();
   let acc = 0, time = 0;
   const perf = { acc: 0, n: 0, scale: 1, enabled: !params.has('noscale') };
   const DT = CONFIG.physics.fixedDt;
   tpc.snap(controller.renderFeet(1, feet));
 
-  function motion() { return { speed: controller.horizontalSpeed, vy: controller.vel.y, grounded: controller.grounded }; }
+  const _lf = new THREE.Vector3(), _lr = new THREE.Vector3(), _lu = new THREE.Vector3(), _snap = new THREE.Vector3();
+  const texel = (2 * CONFIG.render.shadowExtent) / CONFIG.render.shadowMapSize;
+  function snapToShadowTexels(p) {
+    _lf.copy(sunDir).negate().normalize();
+    _lr.set(0, 1, 0).cross(_lf); if (_lr.lengthSq() < 1e-6) _lr.set(1, 0, 0); _lr.normalize();
+    _lu.crossVectors(_lf, _lr);
+    const a = Math.round(p.dot(_lr) / texel) * texel, b = Math.round(p.dot(_lu) / texel) * texel, c = p.dot(_lf);
+    return _snap.copy(_lr).multiplyScalar(a).addScaledVector(_lu, b).addScaledVector(_lf, c);
+  }
+  function motion() { return { speed: controller.animSpeed, vy: controller.vel.y, grounded: controller.grounded }; }
 
   function computeMove() {
     moveWorld.set(0, 0);
@@ -369,6 +379,7 @@ async function boot() {
   }
 
   function stepPhysics(dt) {
+    controller.prevFacing = controller.facing;
     computeMove();
     const co = mode !== 'title' ? combat.step(dt, moveWorld) : { forceVel: null, moveScale: 1, canJump: true, faceYaw: null };
     if (co.moveScale !== 1) moveWorld.multiplyScalar(co.moveScale);
@@ -379,9 +390,18 @@ async function boot() {
     else if (!co.forceVel) updateFacing(dt);
   }
 
+  // ?step: deterministic capture mode — the game only advances when window.__step(n) asks, by exactly
+  // 1/60 s per frame (used by scripts/v5shots.mjs for frame sequences under software GL)
+  const stepMode = params.has('step') ? (window.__stepMode = { pending: 0 }) : null;
+  window.__step = (n = 1) => new Promise((res) => { stepMode.pending += n; stepMode.done = res; });
   function frame() {
     timer.update();
-    const dt = Math.min(timer.getDelta(), 0.1);
+    let dt = Math.min(timer.getDelta(), 0.1);
+    if (stepMode) {
+      if (stepMode.pending <= 0) { requestAnimationFrame(frame); return; }
+      dt = 1 / 60;
+      if (--stepMode.pending === 0) setTimeout(() => stepMode.done?.(), 0);
+    }
     time += dt;
     input.poll(dt);
     if (input.consumeToggle('KeyF')) hud.toggleFps();
@@ -431,8 +451,8 @@ async function boot() {
     physics.syncMeshes(alpha);
 
     controller.renderFeet(alpha, feet);
-    player.root.position.copy(feet);
-    player.root.rotation.y = controller.facing;
+    player.root.position.copy(controller.visualFeet(alpha, dt, tmpFeet));
+    player.root.rotation.y = controller.renderFacing(alpha);
     player.setArmed(combat.inCombat || combat.pc.state !== 'free');
     player.setAnimState(combat.pc.animState() ?? controller.animState());
     player.update(dt, motion());
@@ -464,7 +484,8 @@ async function boot() {
     dust.update(dt);
 
     // shadow camera follows the player, or the camera during title/cutscenes
-    const focus = mode === 'play' ? feet : camera.position;
+    // snapped to whole shadow-map texels in light space so moving doesn't make shadow edges crawl
+    const focus = snapToShadowTexels(mode === 'play' ? feet : camera.position);
     sun.target.position.copy(focus);
     sun.position.copy(focus).addScaledVector(sunDir, 150);
 
