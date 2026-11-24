@@ -153,7 +153,7 @@ export class CombatSystem {
     const f = this.controller.facing, c = this.playerCenter.clone();
     c.y += m.overhead ? 0.1 : -0.15;
     const tilt = m.overhead ? Math.PI / 2 : m === pc.constructor.MOVES?.light2 ? -0.3 : 0.3;
-    this.fx.slash(c, f, THREE.MathUtils.degToRad(Math.min(m.arc, 340)), m.reach * 0.95, m.overhead ? 1.4 : (m.swing[1] > m.swing[0] ? 0.25 : -0.25), m.dmg > 40 ? 0xffd36a : 0xfff6e8);
+    if (!this.player.katana) this.fx.slash(c, f, THREE.MathUtils.degToRad(Math.min(m.arc, 340)), m.reach * 0.95, m.overhead ? 1.4 : (m.swing[1] > m.swing[0] ? 0.25 : -0.25), m.dmg > 40 ? 0xffd36a : 0xfff6e8);
     this.audio.combat(m.dmg >= 25 ? 'swish_heavy' : 'swish');
     if (m.dmg > 40) { this.fx.shock(this.controller.pos.x, this.controller.pos.z, m.reach, 0.35, 0xffd36a); this.shake(0.3); }
   }

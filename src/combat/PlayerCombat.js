@@ -164,7 +164,7 @@ export class PlayerCombat {
         const k = THREE.MathUtils.smoothstep(this.t, m.hit[0] - 0.06, m.hit[1]);
         if (m.overhead) { this.blade.rotation.set(THREE.MathUtils.lerp(-2.6, 0.6, k), 0, 0); this.blade.position.set(0.25, 1.3 - k * 0.3, 0.2); }
         else { this.blade.rotation.set(-0.05, THREE.MathUtils.lerp(a0, a1, k), Math.PI / 2 * 0.9 * Math.sign(a1 - a0)); this.blade.position.set(0.1, 1.05, 0.25); }
-        if (m.spin) this.player.modelSlot.rotation.y = -k * Math.PI * 2 * (m === MOVES.charged ? 1 : 0.6);
+        if (m.spin && !this.player.katana) this.player.modelSlot.rotation.y = -k * Math.PI * 2 * (m === MOVES.charged ? 1 : 0.6);
         if (this.t >= m.hit[0] && this.t <= m.hit[1] + 1e-3) this.sys.resolvePlayerHits(this, m);
         if (!this._swooshed && this.t >= m.hit[0] - 0.03) { this._swooshed = true; this.sys.onPlayerSwoosh(this, m); }
         if (this.queued && this.t >= m.cancel) { this.lastMove = this.moveName; const q = this.queued; this.player.modelSlot.rotation.y = 0; this.startAttack(q); break; }

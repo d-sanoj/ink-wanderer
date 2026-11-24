@@ -2,28 +2,27 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { inkMaterial, inkify } from '../render/inkMaterial.js';
 import { instance, hasModel } from '../models/assets.js';
+import { Katana } from './Katana.js';
 
 /**
  * Visual side of the player. Physics lives in CharacterController; this class owns the scene
  * graph and animation state.
  *
  *   root (Object3D, at the feet, yaw = facing)
- *     └─ modelSlot (Group)  <- heroine.glb (skinned, 18 clips) — tools/v4/build_girl.py (auto-rigged)
+ *     └─ modelSlot (Group): the skinned character and movement clips
  *
- * Animation states come from CharacterController.animState() and PlayerCombat.animState().
- * Locomotion clips are speed-matched (feet stay planted), one-shots clamp on their last frame,
- * and every change crossfades. The Strut Blade lives on the back socket and moves to the
- * hand socket while armed (in combat / attacking).
+ * CharacterController and PlayerCombat provide the animation states. Wren's katana is
+ * posed by Katana using the combat clock; the older test models still use their blade sockets.
  */
 export const ANIM_STATES = ['idle', 'idle_armed', 'walk', 'run', 'jump', 'fall', 'land', 'talk',
   'attack_light1', 'attack_light2', 'attack_light3', 'attack_heavy', 'attack_charged', 'charge', 'block', 'dodge', 'hurt', 'dead'];
-const ONCE = new Set(['jump', 'land', 'attack_light1', 'attack_light2', 'attack_light3', 'attack_heavy', 'attack_charged', 'dodge', 'hurt', 'dead']);
+const ONCE = new Set(['jump', 'jump_run', 'land', 'attack_light1', 'attack_light2', 'attack_light3', 'attack_heavy', 'attack_charged', 'dodge', 'hurt', 'dead']);
 const FADE = { attack_light1: 0.06, attack_light2: 0.06, attack_light3: 0.06, attack_heavy: 0.08, attack_charged: 0.06, dodge: 0.05, hurt: 0.05, land: 0.08, jump: 0.1, block: 0.1 };
-// clip lengths are authored to match the combat move durations, so no time scaling is needed
 const WALK_CYCLE_SPEED = { walk: CONFIG.player.walkSpeed, run: CONFIG.player.runSpeed };
+const APPROVED_CYCLE_SPEED = { walk: 2.1, run: 4.2, sprint: 7.0 };
 
 export class Player {
-  constructor(scene) {
+  constructor(scene, preferredModel = 'wren-approved') {
     this.root = new THREE.Object3D();
     this.root.name = 'player';
     this.modelSlot = new THREE.Group();
@@ -37,15 +36,26 @@ export class Player {
     this.listeners = new Set();
     this.armed = false;
     this.rig = null;
-    const pick = ['heroine', 'wren'].find((n) => hasModel(n));
+    const pick = [preferredModel, 'wren', 'heroine'].find(hasModel);
     const inst = pick ? instance(pick) : null;
     if (inst) this.setModel(inst.scene, inst.clips, {}, { inkStyle: false, nodes: inst.nodes });
     else { this.placeholder = this._buildPlaceholder(); this.modelSlot.add(this.placeholder); }
     // blade (separate prop so it can switch sockets)
-    const bn = ['sword', 'blade'].find((n) => hasModel(n));
+    const equipment = pick === 'wren-approved' ? instance('katana-approved') : null;
+    if (equipment) {
+      this.katana = new Katana(this.root, this.rig, equipment.scene);
+      this.blade = this.katana.sword;
+      this.bladeTip = this.katana.tip;
+      this.secondaryChains = ['Ab-TL-HairB', 'Ab_CapeL', 'Ab_CapeR'].map((prefix) =>
+        Object.values(this.rig).filter((bone) => new RegExp('^' + prefix + '[0-9]{2}_[0-9]+$').test(bone.name))
+          .sort((a, b) => a.name.localeCompare(b.name)).map((bone) => ({ bone, rest: bone.quaternion.clone() })));
+      this.secondaryAngles = new THREE.Vector2();
+      this.lastYaw = this.root.rotation.y;
+    }
+    const bn = !this.katana && ['sword', 'blade'].find(hasModel);
     const b = bn ? instance(bn) : null;
-    this.blade = b?.scene ?? null;
-    if (this.blade) {
+    if (!this.katana) this.blade = b?.scene ?? null;
+    if (this.blade && !this.katana) {
       this.bladeTip = new THREE.Object3D(); this.bladeTip.position.set(0, bn === 'sword' ? 0.78 : 1.0, 0); this.blade.add(this.bladeTip);
       this._socketBlade();
     }
@@ -70,7 +80,7 @@ export class Player {
     if (!nodes) object3d.traverse((o) => { if (o.name) this.rig[o.name] = o; });
     this.mixer = new THREE.AnimationMixer(object3d);
     this.actions = {};
-    for (const s of ANIM_STATES) {
+    for (const s of [...ANIM_STATES, 'sprint', 'jump_run']) {
       const clip = clips.find((c) => c.name === (clipMap[s] ?? s));
       if (!clip) continue;
       const a = this.mixer.clipAction(clip);
@@ -88,7 +98,7 @@ export class Player {
     if (this.state === 'idle') this._play('idle', 0.25);
   }
   _socketBlade() {
-    if (!this.blade || !this.rig) return;
+    if (!this.blade || !this.rig || this.katana) return;
     const sock = this.rig[this.armed ? 'socket_handR' : 'socket_back'];
     if (!sock) return;
     sock.add(this.blade);
@@ -100,7 +110,8 @@ export class Player {
     if (next === this.state) return;
     const prev = this.state;
     this.state = next; this.stateTime = 0;
-    this._play(next, FADE[next] ?? 0.18);
+    const key = next === 'jump' && this.actions.jump_run && ['walk', 'run'].includes(prev) ? 'jump_run' : next;
+    this._play(key, FADE[next] ?? 0.18);
     for (const fn of this.listeners) fn(next, prev);
   }
 
@@ -109,7 +120,10 @@ export class Player {
     const key = state === 'idle' && this.armed && this.actions.idle_armed ? 'idle_armed' : state;
     const action = this.actions[key] ?? this.actions.idle;
     if (!action || action === this._current) return;
-    action.reset(); action.enabled = true; action.setEffectiveTimeScale(1); action.setEffectiveWeight(1);
+    const oneShotDuration = this.katana ? { dodge: 0.46, land: 0.35 }[state] : null;
+    action.reset(); action.enabled = true;
+    action.setEffectiveTimeScale(oneShotDuration ? action.getClip().duration / oneShotDuration : 1);
+    action.setEffectiveWeight(1);
     if (this._current && fade > 0) action.crossFadeFrom(this._current, fade, false);
     else { for (const a of Object.values(this.actions)) if (a !== action) a.stop(); }
     action.play();
@@ -120,15 +134,46 @@ export class Player {
    * @param {number} dt
    * @param {{speed:number, vy:number, grounded:boolean}} motion
    */
-  update(dt, motion) {
+  update(dt, motion, swing = null) {
     this.stateTime += dt;
     if (this.mixer) {
-      const a = this.actions[this.state];
-      if (a && WALK_CYCLE_SPEED[this.state]) a.setEffectiveTimeScale(THREE.MathUtils.clamp(motion.speed / WALK_CYCLE_SPEED[this.state], 0.5, 1.6));
+      if (this.katana && (this.state === 'walk' || this.state === 'run')) {
+        const stride = this.state === 'run' ? 'sprint' : motion.speed > 2.9 ? 'run' : 'walk';
+        this._play(stride, 0.14);
+        this._current?.setEffectiveTimeScale(THREE.MathUtils.clamp(motion.speed / APPROVED_CYCLE_SPEED[stride], 0.72, 1.55));
+      } else {
+        const a = this.actions[this.state];
+        if (a && WALK_CYCLE_SPEED[this.state]) a.setEffectiveTimeScale(THREE.MathUtils.clamp(motion.speed / WALK_CYCLE_SPEED[this.state], 0.5, 1.6));
+      }
       this.mixer.update(dt);
-      this._secondary(dt, motion);
+      this.katana?.update(dt, this.armed, swing, this.state);
+      if (this.secondaryChains) this._followThrough(dt, motion);
+      else this._secondary(dt, motion);
     }
     if (this.placeholder) this._animatePlaceholder(dt, motion);
+  }
+
+  _followThrough(dt, motion) {
+    const yaw = this.root.rotation.y;
+    const delta = yaw - this.lastYaw;
+    this.lastYaw = yaw;
+    const turn = Math.atan2(Math.sin(delta), Math.cos(delta)) / Math.max(dt, 0.01);
+    const target = new THREE.Vector2(
+      THREE.MathUtils.clamp(motion.speed * 0.037 - motion.vy * 0.015, -0.20, 0.32),
+      THREE.MathUtils.clamp(-turn * 0.032, -0.24, 0.24),
+    );
+    this.secondaryAngles.lerp(target, 1 - Math.exp(-dt * 11));
+    const actor = this.root.getWorldQuaternion(new THREE.Quaternion());
+    this.secondaryChains.forEach((chain, index) => {
+      chain.forEach(({ bone, rest }, i) => {
+        const strength = (index === 0 ? 1.1 : 0.57) * Math.pow(0.68, i);
+        const bend = new THREE.Quaternion().setFromEuler(new THREE.Euler(
+          this.secondaryAngles.x * strength, this.secondaryAngles.y * strength, 0, 'YXZ'));
+        const basis = bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(actor);
+        bone.quaternion.copy(basis).multiply(bend).multiply(basis.invert()).multiply(rest);
+        bone.updateWorldMatrix(false, false);
+      });
+    });
   }
 
   /** Scarf tail: a damped spring that trails behind with speed and flutters in the wind. */

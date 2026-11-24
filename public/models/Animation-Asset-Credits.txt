@@ -1,0 +1,24 @@
+Wren playtest appearance
+Stellar Blade - Eve (Planet Diving Suit 7th), uploaded by VITU6018.
+https://sketchfab.com/3d-models/stellar-blade-eve-planet-diving-suit-7th-e78c5f9da4ca491b971694566bb0482d
+The supplied GLB lists CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.
+Modified with a fitted rig, retargeted movement clips, and browser-ready materials.
+Underlying character rights have not been verified.
+
+Locomotion source
+Quaternius Universal Animation Library, retargeted and distributed by KinemIQ.
+https://github.com/Kinemiq/free-game-animations/releases/tag/v1.0
+CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/.
+Retargeted to Wren for browser playback.
+
+Katana
+KATANA-BLACK by abdou19s.
+https://sketchfab.com/3d-models/katana-black-c5cb7508aafa499497900d1da35e3723
+CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.
+Modified with separate grip and scabbard pivots, scale, and browser materials.
+
+Moth
+Moth by Amatsukast.
+https://sketchfab.com/3d-models/moth-fafcd79b60964e57a532e74706af6d16
+CC BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/.
+Modified to scale and isolated Flying_Fixed for the local noncommercial playtest.
