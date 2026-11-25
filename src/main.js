@@ -424,6 +424,9 @@ async function boot() {
     const talk = !!near && input.consumeToggle('KeyE');
     if (near && talk && mode === 'play') { const who = near; who.talking = true; game.playCutscene(dialogueScene(who, who.nextTalk(), player.root), () => { who.talking = false; }); }
     if (mode === 'play') { autosave += dt; if (autosave > 20 && !combat.inCombat) { autosave = 0; saveGame(); } }
+    if (input.consumeToggle('KeyX') && mode === 'play' && player.katana && !combat.inCombat && combat.pc.state === 'free') {
+      player.katana.manual = !player.katana.manual;
+    }
     if (mode === 'play') { computeMove(); combat.handleInput(moveWorld); } else { input.consumeToggle('Mouse0'); input.consumeToggle('Mouse2'); }
 
     // dynamic resolution: keep ~60 fps on weaker laptops
@@ -455,7 +458,13 @@ async function boot() {
     player.root.rotation.y = controller.renderFacing(alpha);
     player.setArmed(combat.inCombat || combat.pc.state !== 'free');
     player.setAnimState(combat.pc.animState() ?? controller.animState());
-    player.update(dt, motion());
+    const move = combat.pc.state === 'attack' ? combat.pc.move : null;
+    player.update(dt, motion(), move && {
+      progress: Math.min(1, combat.pc.t / move.dur),
+      overhead: move.overhead,
+      guardBreak: move.guardBreak,
+      reverse: move.anim === 'attack_light2',
+    });
 
     // camera
     if (mode === 'play') tpc.update(dt, feet);

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { inkMaterial } from '../render/inkMaterial.js';
-import { instance, hasModel } from '../models/assets.js';
+import { Animated, instance, hasModel } from '../models/assets.js';
 
 /**
- * "Moth": the paper-moth companion. Floats at the traveller's shoulder.
+ * Moth flies at the traveller's shoulder or leads the wind guide.
  * Same model-slot pattern as Player: swap the placeholder via setModel().
  * Cutscenes can override its target with goTo(vec3) and release with follow().
  */
@@ -12,8 +12,14 @@ export class Companion {
     this.root = new THREE.Object3D(); this.root.name = 'companion';
     this.modelSlot = new THREE.Group(); this.root.add(this.modelSlot);
     scene.add(this.root);
-    const inst = hasModel('moth') ? instance('moth') : null;
-    if (inst) {
+    const flight = instance('moth-flight');
+    const inst = !flight && hasModel('moth') ? instance('moth') : null;
+    if (flight) {
+      this.modelSlot.add(flight.scene);
+      this.animation = new Animated(flight.scene, flight.clips);
+      this.animation.play('Flying_Fixed', 0.05);
+      this.placeholder = null;
+    } else if (inst) {
       // moth.glb (tools/blender/build_props.py): folded-paper body, two wing pairs, brass lens, lantern
       inst.scene.scale.setScalar(1.6);
       this.modelSlot.add(inst.scene);
@@ -27,7 +33,7 @@ export class Companion {
     this.lookTarget = null;
   }
 
-  setModel(object3d) { this.modelSlot.clear(); this.modelSlot.add(object3d); this.placeholder = null; }
+  setModel(object3d) { this.modelSlot.clear(); this.modelSlot.add(object3d); this.placeholder = null; this.parts = null; this.animation = null; }
   goTo(v) { this.override = v.clone(); }
   follow() { this.override = null; }
   setVisible(v) { this.visible = v; this.root.visible = v; }
@@ -58,7 +64,8 @@ export class Companion {
     if (this.override) target = this.override.clone();
     else {
       const yaw = playerRoot.rotation.y;
-      const off = new THREE.Vector3(0.75, 1.95, -0.35).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+      const off = (this.animation ? new THREE.Vector3(-0.79, 1.61, 0.22) : new THREE.Vector3(0.75, 1.95, -0.35))
+        .applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
       target = playerRoot.position.clone().add(off);
     }
     target.y += Math.sin(this.t * 2.1) * 0.12;
@@ -75,6 +82,11 @@ export class Companion {
       const yaw = Math.atan2(dir.x, dir.z);
       let d = yaw - this.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
       this.root.rotation.y += d * (1 - Math.exp(-6 * dt));
+    }
+    if (this.animation) {
+      const speed = THREE.MathUtils.lerp(0.95, 1.24, THREE.MathUtils.clamp(this.vel.length() / 5.5, 0, 1));
+      this.animation.play('Flying_Fixed', 0, speed);
+      this.animation.update(dt);
     }
     if (this.parts) {
       const fast = this.vel.length() > 1;

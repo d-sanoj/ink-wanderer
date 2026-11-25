@@ -4,16 +4,11 @@ import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.j
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { inkify } from '../render/inkMaterial.js';
 
-// Character / prop models exported to public/models/*.glb (meshopt-compressed, vertex colours only).
-//   v4 cast (tools/v4/*.py, from the user-supplied assets): heroine (player), sword, spider, creep,
-//   warrior, golem, necro, worm (Leviathan). Older procedural-tool models (caster, moth, pilgrims)
-//   are still used; wren / blade / skitterer / sentinel / warden / leviathan_* stay in public/ for
-//   the gallery but are no longer preloaded.
-// Everything is preloaded once at boot; instances are cheap SkeletonUtils clones that share
-// geometry and (cel) materials.
-export const MODEL_NAMES = ['heroine', 'sword', 'spider', 'creep', 'warrior', 'golem', 'necro', 'worm', 'props',
+// Approved character and prop assets keep their source materials. Legacy assets use the ink shader.
+export const MODEL_NAMES = ['wren-approved', 'katana-approved', 'moth-flight', 'wren', 'heroine', 'sword', 'spider', 'creep', 'warrior', 'golem', 'necro', 'worm', 'props',
   'moth', 'caster', 'pilgrim_elder', 'pilgrim_merchant', 'pilgrim_courier', 'pilgrim_keeper', 'pilgrim_sage'];
 
+const originalMaterials = new Set(['wren-approved', 'katana-approved', 'moth-flight']);
 const cache = new Map();
 const base = (import.meta.env?.BASE_URL ?? './') + 'models/';
 
@@ -25,10 +20,12 @@ export async function preloadModels(names = MODEL_NAMES, onProgress) {
     if (cache.has(n)) return;
     try {
       const g = await loader.loadAsync(base + n + '.glb');
-      inkify(g.scene, { inkWeight: 1 });
-      // strip tracks we drive procedurally (scarf / sockets) and redundant scale tracks
-      for (const clip of g.animations) {
-        clip.tracks = clip.tracks.filter((t) => !/^(scarf|socket|tail|fx)/.test(t.name) && !t.name.endsWith('.scale'));
+      if (!originalMaterials.has(n)) {
+        inkify(g.scene, { inkWeight: 1 });
+        // Older assets drive scarf, socket and tail transforms procedurally.
+        for (const clip of g.animations) {
+          clip.tracks = clip.tracks.filter((t) => !/^(scarf|socket|tail|fx)/.test(t.name) && !t.name.endsWith('.scale'));
+        }
       }
       cache.set(n, g);
     } catch (e) { console.warn('model missing', n, e.message); }
